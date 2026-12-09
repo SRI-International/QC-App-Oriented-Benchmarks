@@ -7,6 +7,7 @@
     python quops/quops_benchmark.py -a cudaq -b density-matrix-cpu --noise quops   # CUDA-Q, exact noise on the CPU
     python quops/quops_benchmark.py -a cudaq -n 30 -d 15 -c 2 --num_mirrors 1 --nonoise   # one 30-qubit shape
     python quops/quops_benchmark.py --probe -min 6 -max 12   # probe: 3 shapes per width, 6 circuits each; estimates the boundary
+    python quops/quops_benchmark.py -min 12 -max 24 --size_step 0.1   # larger widths: sizes at least 10% apart at each width
 
 The run is saved to __data/<backend_id>/QUOPS-results.json and the plots to
 __images/<backend_id>/QUOPS-*.jpg and .pdf, in the current directory. To remake the
@@ -759,15 +760,23 @@ def run_quops_benchmark(
 
 ############### Run
 
-def get_shapes(min_qubits, max_qubits, skip_qubits=1, max_depth=None):
+def get_shapes(min_qubits, max_qubits, skip_qubits=1, max_depth=None, size_step=0.0):
     """List the shapes to scan: utility-cone shapes at widths min_qubits..max_qubits
-    (every skip_qubits), with depth <= max_depth (None = 3 x width, 0 = no cap)."""
+    (every skip_qubits), with depth <= max_depth (None = 3 x width, 0 = no cap).
+
+    size_step thins the depths at each width: 0 (default) keeps every depth; 0.1 keeps a
+    shape only if its size is at least 10% above the last shape kept at that width, so the
+    number of shapes per width stops growing with the width."""
     widths = range(min_qubits, max_qubits + 1, max(1, skip_qubits))
     shapes = []
+    last_size = {}   # size of the last shape kept at each width
     for shape in enumerate_shapes((min_qubits, max_qubits), 1.0):
         width, depth = shape["width"], shape["depth"]
         depth_cap = 3 * width if max_depth is None else max_depth
         if width in widths and (depth_cap == 0 or depth <= depth_cap):
+            if size_step > 0 and width in last_size and shape["size"] < last_size[width] * (1 + size_step):
+                continue
+            last_size[width] = shape["size"]
             shapes.append(shape)
     return shapes
 
@@ -791,7 +800,7 @@ def set_target(api, kernel, backend_id, noise, provider_backend=None, hub=None, 
 
 def run(
     # App args: the shape sweep and sampling
-    min_qubits=2, max_qubits=6, skip_qubits=1, max_depth=None,
+    min_qubits=2, max_qubits=6, skip_qubits=1, max_depth=None, size_step=0.0,
     max_circuits=10, num_mirrors=4, seed=2026, noise="default", max_failures=1,
     # Exec args: API, backend and shots
     api="qiskit", backend_id=None, num_shots=1000,
@@ -807,6 +816,9 @@ def run(
         skip_qubits: step between widths (default 1)
         max_depth: largest depth (layer pairs) to scan at each width; None = 3 x width
             (default), 0 = the whole utility cone. Deeper shapes are left out, never cut short.
+        size_step: smallest size increase between the shapes scanned at one width, as a
+            fraction (default 0 = every depth; 0.1 = sizes at least 10% apart). Fewer shapes at
+            larger widths; Q can then be up to one step below the boundary. Saved with the run.
         max_circuits: random circuits per shape (default 10)
         num_mirrors: mirror samples per circuit (default 4)
         seed: random seed (default 2026)
@@ -851,12 +863,15 @@ def run(
     set_target(api, kernel, backend_id, noise, provider_backend, hub, group, project, exec_options)
 
     # shapes in the utility cone for the width sweep, capped at max_depth
-    shapes = get_shapes(min_qubits, max_qubits, skip_qubits, max_depth)
+    if size_step < 0:
+        raise ValueError("size_step must be 0 or more")
+    shapes = get_shapes(min_qubits, max_qubits, skip_qubits, max_depth, size_step)
     depth_note = "3 x width" if max_depth is None else ("no cap" if max_depth == 0 else max_depth)
     if not shapes:
         raise ValueError(f"No shapes in the utility cone with depth <= {depth_note} "
                          f"for widths {min_qubits}-{max_qubits}; raise max_depth")
-    print(f"Scanning up to {len(shapes)} shapes (depth <= {depth_note}), "
+    step_note = f", sizes at least {size_step:.0%} apart" if size_step > 0 else ""
+    print(f"Scanning up to {len(shapes)} shapes (depth <= {depth_note}{step_note}), "
           f"stopping after {max_failures} failure{'s' if max_failures > 1 else ''}")
 
     noise_label = {"none": "noiseless", "quops": f"QUOPS noise model (depolarizing p1={P_1Q} p2={P_2Q})",
@@ -867,7 +882,8 @@ def run(
     settings_label = (f"{noise_label} | "
                       f"K={max_circuits}, M={num_mirrors}, {num_shots} shots | "
                       f"familywise alpha=0.05"
-                      + (f", max {max_failures} failures" if max_failures > 1 else ""))
+                      + (f", max {max_failures} failures" if max_failures > 1 else "")
+                      + (f" | size step {size_step:.0%}" if size_step > 0 else ""))
 
     start_time = datetime.datetime.now()
     run_info = {
@@ -879,8 +895,8 @@ def run(
         "end_time": None,
         "settings": {
             "min_qubits": min_qubits, "max_qubits": max_qubits, "skip_qubits": skip_qubits,
-            "max_depth": max_depth, "max_circuits": max_circuits, "num_mirrors": num_mirrors,
-            "seed": seed, "noise": noise, "p_1q": P_1Q if noise == "quops" else 0.0,
+            "max_depth": max_depth, "size_step": size_step, "max_circuits": max_circuits,
+            "num_mirrors": num_mirrors, "seed": seed, "noise": noise, "p_1q": P_1Q if noise == "quops" else 0.0,
             "p_2q": P_2Q if noise == "quops" else 0.0, "max_failures": max_failures,
             "num_shots": num_shots, "compile_once": compile_once,
         },
@@ -1081,6 +1097,8 @@ def get_args():
     parser.add_argument("--skip_qubits", "-k", default=1, help="Step between widths", type=int)
     parser.add_argument("--max_depth", "-d", default=None,
                         help="Largest depth (layer pairs) to scan at each width; default 3 x width, 0 = no cap", type=int)
+    parser.add_argument("--size_step", default=0.0,
+                        help="Smallest size increase between shapes at one width, as a fraction (e.g. 0.1 = 10%%); default 0 = every depth", type=float)
     parser.add_argument("--max_failures", default=1, help="Failed shapes before the scan stops (default 1)", type=int)
     parser.add_argument("--max_circuits", "-c", default=None, help="Random circuits per shape (default 10; probe 2)", type=int)
     parser.add_argument("--num_mirrors", default=None, help="Mirror samples per circuit (default 4; probe 1)", type=int)
@@ -1115,7 +1133,7 @@ if __name__ == '__main__':
                 compile_once=not args.no_compile_once)
             sys.exit(0)
         run(min_qubits=args.min_qubits, max_qubits=args.max_qubits, skip_qubits=args.skip_qubits,
-            max_depth=args.max_depth, max_circuits=args.max_circuits or 10, num_mirrors=args.num_mirrors or 4,
+            max_depth=args.max_depth, size_step=args.size_step, max_circuits=args.max_circuits or 10, num_mirrors=args.num_mirrors or 4,
             seed=args.seed, noise=noise, max_failures=args.max_failures, api=args.api, backend_id=args.backend_id, num_shots=args.num_shots,
             compile_once=not args.no_compile_once, plot_results=not args.noplot)
     except ValueError as error:

@@ -67,6 +67,7 @@ python qedcbench/quops/quops_benchmark.py --noise quops   # QUOPS noise model: Q
 python qedcbench/quops/quops_benchmark.py -a cudaq --noise quops   # CUDA-Q on the GPU (nvidia target)
 python qedcbench/quops/quops_benchmark.py --nonoise       # noiseless: every shape passes
 python qedcbench/quops/quops_benchmark.py --probe -min 6 -max 12   # estimate where the boundary is (not a Q)
+python qedcbench/quops/quops_benchmark.py -min 12 -max 24 --size_step 0.1   # larger widths: sizes at least 10% apart
 python qedcbench/quops/quops_benchmark.py -b fake_fez -max 3 -c 3 --num_mirrors 2   # an IBM fake backend
 ```
 
@@ -91,6 +92,13 @@ boundary lies before a full scan, for example on hardware. It runs a few shapes 
 never stops at a failure, and prints for each width the size where λ reaches 1/√e. It doesn't report a Q.
 The shapes and estimates are saved to `__data/<backend_id>/QUOPS-probe.json` (after each shape and at
 the end); a probe doesn't replace `QUOPS-results.json`.
+
+**Size step** (`--size_step`, or `run(size_step=...)`): by default the scan runs every depth at each
+width, so the number of shapes per width grows with the width (61 at width 24, 251 at width 100).
+With `--size_step 0.1` it keeps a shape only if its size is at least 10% above the last one kept at
+that width: about 18 shapes per width whatever the width (202 shapes for widths 12 to 24, instead of
+595). The scan still goes in increasing size and stops at the first failure; Q can be up to one step
+below the boundary. The step is saved with the run and shown on the plots.
 
 **Hardware:** circuits run through qedclib, one batch per shape, so any qedclib backend can be used.
 Each circuit has barriers between its four parts and is transpiled at optimization level 1, so the
