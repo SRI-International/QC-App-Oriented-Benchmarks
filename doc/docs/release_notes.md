@@ -7,6 +7,11 @@ This section presents a brief record of relevant changes made to each version th
 
 This version constitutes a major refactor of the entire benchmark repository. For the previous repository structure, use branch **master-260411-v1.2.2**.
 
+### Release 2.0.12 - 9 December 2026
+
+- **Bug fix: HamLib on CUDA-Q 0.16 and later** -- `SpinOperator.for_each_term()` was removed in CUDA-Q 0.16, so HamLib runs that group commuting terms (for example `-obs -gm simple`) failed with an `AttributeError` on CUDA-Q 0.16 and 0.17. The CUDA-Q HamLib kernel now reads each term's coefficient and Pauli word directly, padding the word to the full qubit count because newer CUDA-Q leaves identity qubits out of a term. Tested on CUDA-Q 0.13, 0.16 and 0.17, including 32-34 qubit runs on 4 GPUs.
+- **QUOPS size step** -- `--size_step` (or `run(size_step=...)`) thins the depths scanned at each width: with `--size_step 0.1` a shape is kept only if its size is at least 10% above the last shape kept at that width. By default every depth is scanned, so the number of shapes per width grows with the width (61 at width 24, 251 at width 100); with a 10% step it stays at about 18. The scan still goes in increasing size and stops at the first failure, so Q can be up to one step below the boundary. The step is saved with the run and shown in the plot labels. The default (0) is unchanged.
+
 ### Release 2.0.11 - 18 November 2026
 
 - **QUOPS progress shows Q** -- Each shape's progress line now ends with the Q over the shapes finished so far, so a run that is stopped or doesn't finish still shows it.
