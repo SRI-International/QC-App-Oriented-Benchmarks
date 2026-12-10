@@ -78,6 +78,7 @@ verbose_time = False
 last_transpile_time = 0.0    # seconds spent in transpilation
 last_exec_time = 0.0         # QPU execution time (from execution_spans, or sampler wall-clock)
 last_elapsed_time = 0.0      # total wall-clock of the execute call
+last_transpiled_circuits = None  # circuits as sent by the last execute call (after transpiling)
 
 #### the following variables are accessed only through functions ...
 
@@ -1153,8 +1154,9 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
     ##########
     # Standard execution paths — always pass array
 
-    global last_transpile_time, last_exec_time, last_elapsed_time
+    global last_transpile_time, last_exec_time, last_elapsed_time, last_transpiled_circuits
     last_transpile_time = 0.0
+    last_transpiled_circuits = None
     last_exec_time = 0.0
     last_elapsed_time = 0.0
     ts_execute = time.time()
@@ -1231,6 +1233,8 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
         # Return empty result with pseudo job_id
         pseudo_job = Job()
         return (pseudo_job.job_id(), ExecutionResult([{} for _ in circuits]))
+
+    last_transpiled_circuits = trans_qcs
 
     # Extract job_id before waiting
     try:

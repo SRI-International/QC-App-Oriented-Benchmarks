@@ -7,6 +7,7 @@
     python quops/quops_benchmark.py -a cudaq -b density-matrix-cpu --noise quops   # CUDA-Q, exact noise on the CPU
     python quops/quops_benchmark.py -a cudaq -n 30 -d 15 -c 2 --num_mirrors 1 --nonoise   # one 30-qubit shape
     python quops/quops_benchmark.py --probe -min 6 -max 12   # probe: 3 shapes per width, 6 circuits each; estimates the boundary
+    python quops/quops_benchmark.py -min 12 -max 24 --size_step 0.1   # larger widths: sizes at least 10% apart at each width
 
 The run is saved to __data/<backend_id>/QUOPS-results.json and the plots to
 __images/<backend_id>/QUOPS-*.jpg and .pdf, in the current directory. To remake the
@@ -58,6 +59,11 @@ P_1Q, P_2Q = 0.002, 0.05
 # Default backend (a qedclib backend id): Qiskit runs Aer; CUDA-Q uses the GPU (with noise it
 # simulates trajectories; -b density-matrix-cpu gives exact noise on the CPU)
 DEFAULT_BACKEND = {"qiskit": "qasm_simulator", "cudaq": "nvidia"}
+
+# The REF circuits are short Clifford layers that return their target outcome on any working
+# device; a mean REF polarization at or below this means near-random outcomes (random gives about 0),
+# so the device or the qubits used are suspect and the scan stops
+REF_SUSPECT = 0.25
 
 
 def import_kernel(api):
@@ -219,6 +225,21 @@ def plot_results(backend_id=None, api="qiskit"):
 
     # the date of the run, not of the plot
     run_date = datetime.datetime.fromisoformat(run_info["start_time"])
+    folder = os.path.join(os.getcwd(), "__images", backend_id.replace("/", "_"))
+
+    # A run whose shapes all have lambda = NaN (e.g. the REF circuits' mean polarization was not
+    # positive, so the estimate is undefined) has nothing to plot. Say so instead of failing, and
+    # remove plots left from an earlier run so they aren't shown with this one.
+    polarization = pd.to_numeric(result.summary.get("mean_polarization", pd.Series(dtype=float)), errors="coerce")
+    if not np.isfinite(polarization).any():
+        for name in ("QUOPS-shape-scan", "QUOPS-polarization"):
+            for ext in ("jpg", "pdf"):
+                path = os.path.join(folder, f"{name}.{ext}")
+                if os.path.exists(path):
+                    os.remove(path)
+        print("... no plots: no shape has a polarization (lambda is NaN for every shape tested)")
+        return
+
     label = f"Backend: {run_info['backend_label']} | {run_date.day} {run_date:%B %Y}\n{run_info['settings_label']}"
     figures = plot_quops_scan(
         result.summary,
@@ -226,7 +247,6 @@ def plot_results(backend_id=None, api="qiskit"):
         label=label,
     )
 
-    folder = os.path.join(os.getcwd(), "__images", backend_id.replace("/", "_"))
     os.makedirs(folder, exist_ok=True)
     for figure, name in zip(figures, ("QUOPS-shape-scan", "QUOPS-polarization")):
         for ext in ("jpg", "pdf"):
@@ -443,6 +463,21 @@ def check_transpiled_two_qubit_gates(all_qcs):
           f"for {name} (routing adds {max(0, physical - logical)}){note}")
 
 
+def physical_qubits_used():
+    """Physical qubits used by the circuits of qedclib's last execute call (Qiskit), from their
+    transpiled layouts, as a sorted list; None when not known (CUDA-Q, or a circuit has no layout)."""
+    circuits = getattr(qedclib.execute, "last_transpiled_circuits", None)
+    if not circuits:
+        return None
+    qubits = set()
+    for qc in circuits:
+        layout = getattr(qc, "layout", None)
+        if layout is None:
+            return None
+        qubits.update(int(q) for q in layout.final_index_layout())
+    return sorted(qubits)
+
+
 def run_circuits(all_qcs, num_shots: int = 1000, api: str = "qiskit"):
     """Execute the circuits from ``get_circuits`` through qedclib, in one ``submit_circuits`` call.
 
@@ -521,6 +556,10 @@ def estimate_shape_polarization(
     counts, tau_wall = run_circuits(all_qcs, num_shots=shots, api=api)
     if counts is None:
         return None  # run stopped
+    # qedclib's last_exec_time is the execution time the backend reported (IBM: execution spans;
+    # local Aer: time_taken); 0 when it reported none and exec_time fell back to wall-clock time
+    time_reported = getattr(qedclib.execute, "last_exec_time", 0.0) > 0.0
+    physical_qubits = physical_qubits_used() if api == "qiskit" else None
 
     targets = shape_info["targets"]
     polarization = {
@@ -553,6 +592,8 @@ def estimate_shape_polarization(
             "two_qubit_gates": two_qubit,
             "median_reference_size": shape_info["median_reference_size"],
             "tau_wall": tau_wall,
+            "time_reported": time_reported,
+            "physical_qubits": physical_qubits,
             "shots_kept": shots_kept,
             "shots_rejected": 0,
         },
@@ -663,6 +704,10 @@ def run_quops_benchmark(
                 "one_qubit_gates": data.metadata["one_qubit_gates"],
                 "two_qubit_gates": data.metadata["two_qubit_gates"],
                 "tau_wall": data.metadata["tau_wall"],
+                "time_reported": data.metadata["time_reported"],
+                # kept here only, not also in the saved shape data
+                "physical_qubits": data.metadata.pop("physical_qubits"),
+                "reference_mean": float(np.mean(data.ref)) if data.ref else float("nan"),
                 "shots_kept": data.metadata["shots_kept"],
             }
         )
@@ -700,6 +745,16 @@ def run_quops_benchmark(
             )
         if on_shape is not None:
             on_shape(rows, collected, beta)
+
+        # REF near random: the device or its qubits are faulty, so further shapes mean nothing
+        if data.ref and not float(np.mean(data.ref)) > REF_SUSPECT:
+            if progress is not None:
+                qubits = statistics["physical_qubits"]
+                progress(f"  WARNING: the reference (REF) circuits returned near-random results "
+                         f"(mean polarization {float(np.mean(data.ref)):.2f})"
+                         + (f" on physical qubits {qubits}" if qubits else "")
+                         + ". The device or these qubits may be faulty; the scan stops here.")
+            break
 
     summary = pd.DataFrame(rows)
     if not summary.empty:
@@ -759,15 +814,23 @@ def run_quops_benchmark(
 
 ############### Run
 
-def get_shapes(min_qubits, max_qubits, skip_qubits=1, max_depth=None):
+def get_shapes(min_qubits, max_qubits, skip_qubits=1, max_depth=None, size_step=0.0):
     """List the shapes to scan: utility-cone shapes at widths min_qubits..max_qubits
-    (every skip_qubits), with depth <= max_depth (None = 3 x width, 0 = no cap)."""
+    (every skip_qubits), with depth <= max_depth (None = 3 x width, 0 = no cap).
+
+    size_step thins the depths at each width: 0 (default) keeps every depth; 0.1 keeps a
+    shape only if its size is at least 10% above the last shape kept at that width, so the
+    number of shapes per width stops growing with the width."""
     widths = range(min_qubits, max_qubits + 1, max(1, skip_qubits))
     shapes = []
+    last_size = {}   # size of the last shape kept at each width
     for shape in enumerate_shapes((min_qubits, max_qubits), 1.0):
         width, depth = shape["width"], shape["depth"]
         depth_cap = 3 * width if max_depth is None else max_depth
         if width in widths and (depth_cap == 0 or depth <= depth_cap):
+            if size_step > 0 and width in last_size and shape["size"] < last_size[width] * (1 + size_step):
+                continue
+            last_size[width] = shape["size"]
             shapes.append(shape)
     return shapes
 
@@ -791,7 +854,7 @@ def set_target(api, kernel, backend_id, noise, provider_backend=None, hub=None, 
 
 def run(
     # App args: the shape sweep and sampling
-    min_qubits=2, max_qubits=6, skip_qubits=1, max_depth=None,
+    min_qubits=2, max_qubits=6, skip_qubits=1, max_depth=None, size_step=0.0,
     max_circuits=10, num_mirrors=4, seed=2026, noise="default", max_failures=1,
     # Exec args: API, backend and shots
     api="qiskit", backend_id=None, num_shots=1000,
@@ -807,6 +870,9 @@ def run(
         skip_qubits: step between widths (default 1)
         max_depth: largest depth (layer pairs) to scan at each width; None = 3 x width
             (default), 0 = the whole utility cone. Deeper shapes are left out, never cut short.
+        size_step: smallest size increase between the shapes scanned at one width, as a
+            fraction (default 0 = every depth; 0.1 = sizes at least 10% apart). Fewer shapes at
+            larger widths; Q can then be up to one step below the boundary. Saved with the run.
         max_circuits: random circuits per shape (default 10)
         num_mirrors: mirror samples per circuit (default 4)
         seed: random seed (default 2026)
@@ -851,23 +917,30 @@ def run(
     set_target(api, kernel, backend_id, noise, provider_backend, hub, group, project, exec_options)
 
     # shapes in the utility cone for the width sweep, capped at max_depth
-    shapes = get_shapes(min_qubits, max_qubits, skip_qubits, max_depth)
+    if size_step < 0:
+        raise ValueError("size_step must be 0 or more")
+    shapes = get_shapes(min_qubits, max_qubits, skip_qubits, max_depth, size_step)
     depth_note = "3 x width" if max_depth is None else ("no cap" if max_depth == 0 else max_depth)
     if not shapes:
         raise ValueError(f"No shapes in the utility cone with depth <= {depth_note} "
                          f"for widths {min_qubits}-{max_qubits}; raise max_depth")
-    print(f"Scanning up to {len(shapes)} shapes (depth <= {depth_note}), "
+    step_note = f", sizes at least {size_step:.0%} apart" if size_step > 0 else ""
+    print(f"Scanning up to {len(shapes)} shapes (depth <= {depth_note}{step_note}), "
           f"stopping after {max_failures} failure{'s' if max_failures > 1 else ''}")
 
     noise_label = {"none": "noiseless", "quops": f"QUOPS noise model (depolarizing p1={P_1Q} p2={P_2Q})",
                    "default": ("noise model from exec_options" if "noise_model" in (exec_options or {})
                                else "QED-C default noise model")}[noise]
+    if noise == "default" and getattr(qedclib.execute, "noise", None) is None:
+        # qedclib's default sets no noise model on some targets (CUDA-Q's default is noiseless)
+        noise_label = "noiseless (no default noise model on this target)"
     if not is_simulator(api, backend_id):
         noise_label = "device noise"  # noise models apply to the simulators only
     settings_label = (f"{noise_label} | "
                       f"K={max_circuits}, M={num_mirrors}, {num_shots} shots | "
                       f"familywise alpha=0.05"
-                      + (f", max {max_failures} failures" if max_failures > 1 else ""))
+                      + (f", max {max_failures} failures" if max_failures > 1 else "")
+                      + (f" | size step {size_step:.0%}" if size_step > 0 else ""))
 
     start_time = datetime.datetime.now()
     run_info = {
@@ -879,8 +952,8 @@ def run(
         "end_time": None,
         "settings": {
             "min_qubits": min_qubits, "max_qubits": max_qubits, "skip_qubits": skip_qubits,
-            "max_depth": max_depth, "max_circuits": max_circuits, "num_mirrors": num_mirrors,
-            "seed": seed, "noise": noise, "p_1q": P_1Q if noise == "quops" else 0.0,
+            "max_depth": max_depth, "size_step": size_step, "max_circuits": max_circuits,
+            "num_mirrors": num_mirrors, "seed": seed, "noise": noise, "p_1q": P_1Q if noise == "quops" else 0.0,
             "p_2q": P_2Q if noise == "quops" else 0.0, "max_failures": max_failures,
             "num_shots": num_shots, "compile_once": compile_once,
         },
@@ -919,8 +992,19 @@ def run(
     end_time = datetime.datetime.now()
     stopped = bool(getattr(qedclib.execute, "cancel_requested", False))
     if not is_simulator(api, backend_id):
-        # on hardware (and IBM fake backends) the timing isn't a gate-execution rate
-        result.omega, result.omega_note = float("nan"), "not available on hardware"
+        # Omega was computed from tau_wall, the BR and RR circuits' exec_time (Eq. 46). On a device
+        # that is the QPU execution time the backend reports (IBM: the job's execution spans, split
+        # evenly over its circuits); on a fake backend it is the simulator's time, as for the simulators.
+        if str(backend_id).startswith("fake_"):
+            if np.isfinite(result.omega):
+                result.omega_note = "simulator throughput (fake backend), not a hardware rate"
+        elif result.shape is not None and np.isfinite(result.omega):
+            at_q = result.summary[(result.summary["width"] == result.shape[0])
+                                  & (result.summary["size"] == result.shape[1])].iloc[0]
+            if bool(at_q.get("time_reported", False)):
+                result.omega_note = "QPU execution time reported by the backend (BR and RR circuits)"
+            else:
+                result.omega, result.omega_note = float("nan"), "the backend reported no execution time"
     print()
     if stopped:
         print(f"... stopped by user after {len(result.summary)} shapes; results so far:")
@@ -1081,6 +1165,8 @@ def get_args():
     parser.add_argument("--skip_qubits", "-k", default=1, help="Step between widths", type=int)
     parser.add_argument("--max_depth", "-d", default=None,
                         help="Largest depth (layer pairs) to scan at each width; default 3 x width, 0 = no cap", type=int)
+    parser.add_argument("--size_step", default=0.0,
+                        help="Smallest size increase between shapes at one width, as a fraction (e.g. 0.1 = 10%%); default 0 = every depth", type=float)
     parser.add_argument("--max_failures", default=1, help="Failed shapes before the scan stops (default 1)", type=int)
     parser.add_argument("--max_circuits", "-c", default=None, help="Random circuits per shape (default 10; probe 2)", type=int)
     parser.add_argument("--num_mirrors", default=None, help="Mirror samples per circuit (default 4; probe 1)", type=int)
@@ -1115,7 +1201,7 @@ if __name__ == '__main__':
                 compile_once=not args.no_compile_once)
             sys.exit(0)
         run(min_qubits=args.min_qubits, max_qubits=args.max_qubits, skip_qubits=args.skip_qubits,
-            max_depth=args.max_depth, max_circuits=args.max_circuits or 10, num_mirrors=args.num_mirrors or 4,
+            max_depth=args.max_depth, size_step=args.size_step, max_circuits=args.max_circuits or 10, num_mirrors=args.num_mirrors or 4,
             seed=args.seed, noise=noise, max_failures=args.max_failures, api=args.api, backend_id=args.backend_id, num_shots=args.num_shots,
             compile_once=not args.no_compile_once, plot_results=not args.noplot)
     except ValueError as error:

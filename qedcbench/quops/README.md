@@ -6,8 +6,10 @@ computers* [[1]](#references), and this implementation follows the reference cod
 PRAQTICE repository [[2]](#references).
 
 > **Status: preview.** Runs on simulators (Qiskit Aer, and CUDA-Q on CPU or GPU) and, through the
-> QED-C execution library, on Qiskit hardware backends; tested on IBM `ibm_fez`. Omega is not yet
-> reported on hardware.
+> QED-C execution library, on Qiskit hardware backends; tested on IBM `ibm_fez` and `ibm_kingston`.
+> It follows the PRAQTICE reference code as of September 2026 (commit `2fb6e9a`). The reference code
+> has since (November 2026) moved to a different statistical test and a declared set of shapes
+> tested as a family; those changes are not in this version.
 
 ## Problem outline
 
@@ -67,6 +69,7 @@ python qedcbench/quops/quops_benchmark.py --noise quops   # QUOPS noise model: Q
 python qedcbench/quops/quops_benchmark.py -a cudaq --noise quops   # CUDA-Q on the GPU (nvidia target)
 python qedcbench/quops/quops_benchmark.py --nonoise       # noiseless: every shape passes
 python qedcbench/quops/quops_benchmark.py --probe -min 6 -max 12   # estimate where the boundary is (not a Q)
+python qedcbench/quops/quops_benchmark.py -min 12 -max 24 --size_step 0.1   # larger widths: sizes at least 10% apart
 python qedcbench/quops/quops_benchmark.py -b fake_fez -max 3 -c 3 --num_mirrors 2   # an IBM fake backend
 ```
 
@@ -92,10 +95,19 @@ never stops at a failure, and prints for each width the size where λ reaches 1/
 The shapes and estimates are saved to `__data/<backend_id>/QUOPS-probe.json` (after each shape and at
 the end); a probe doesn't replace `QUOPS-results.json`.
 
+**Size step** (`--size_step`, or `run(size_step=...)`): by default the scan runs every depth at each
+width, so the number of shapes per width grows with the width (61 at width 24, 251 at width 100).
+With `--size_step 0.1` it keeps a shape only if its size is at least 10% above the last one kept at
+that width: about 18 shapes per width whatever the width (202 shapes for widths 12 to 24, instead of
+595). The scan still goes in increasing size and stops at the first failure; Q can be up to one step
+below the boundary. The step is saved with the run and shown on the plots.
+
 **Hardware:** circuits run through qedclib, one batch per shape, so any qedclib backend can be used.
 Each circuit has barriers between its four parts and is transpiled at optimization level 1, so the
 transpiler can't cancel the mirror; on a device backend QUOPS prints each shape's two-qubit gate count
-before and after transpiling. Omega is not reported on hardware. A run can be stopped between shapes
+before and after transpiling. On a device, Omega uses the QPU execution time the backend reports for
+the BR and RR circuits (on IBM, the job's execution spans); if the backend reports none, Omega is not
+given. On simulators and fake backends it is the simulator's throughput, not a hardware rate. A run can be stopped between shapes
 (`qedclib.execute.request_cancel()`); the shapes finished so far are saved.
 
 QUOPS is not part of the suite notebooks or `run_all.py`; run it on its own.
