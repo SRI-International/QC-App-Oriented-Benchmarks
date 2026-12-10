@@ -60,6 +60,11 @@ P_1Q, P_2Q = 0.002, 0.05
 # simulates trajectories; -b density-matrix-cpu gives exact noise on the CPU)
 DEFAULT_BACKEND = {"qiskit": "qasm_simulator", "cudaq": "nvidia"}
 
+# The REF circuits are short Clifford layers that return their target outcome on any working
+# device; a mean REF polarization at or below this means near-random outcomes (random gives about 0),
+# so the device or the qubits used are suspect and the scan stops
+REF_SUSPECT = 0.25
+
 
 def import_kernel(api):
     """Load <api>_kernel/quops_kernel.py under the unique module name quops_kernel_<api>.
@@ -220,6 +225,21 @@ def plot_results(backend_id=None, api="qiskit"):
 
     # the date of the run, not of the plot
     run_date = datetime.datetime.fromisoformat(run_info["start_time"])
+    folder = os.path.join(os.getcwd(), "__images", backend_id.replace("/", "_"))
+
+    # A run whose shapes all have lambda = NaN (e.g. the REF circuits' mean polarization was not
+    # positive, so the estimate is undefined) has nothing to plot. Say so instead of failing, and
+    # remove plots left from an earlier run so they aren't shown with this one.
+    polarization = pd.to_numeric(result.summary.get("mean_polarization", pd.Series(dtype=float)), errors="coerce")
+    if not np.isfinite(polarization).any():
+        for name in ("QUOPS-shape-scan", "QUOPS-polarization"):
+            for ext in ("jpg", "pdf"):
+                path = os.path.join(folder, f"{name}.{ext}")
+                if os.path.exists(path):
+                    os.remove(path)
+        print("... no plots: no shape has a polarization (lambda is NaN for every shape tested)")
+        return
+
     label = f"Backend: {run_info['backend_label']} | {run_date.day} {run_date:%B %Y}\n{run_info['settings_label']}"
     figures = plot_quops_scan(
         result.summary,
@@ -227,7 +247,6 @@ def plot_results(backend_id=None, api="qiskit"):
         label=label,
     )
 
-    folder = os.path.join(os.getcwd(), "__images", backend_id.replace("/", "_"))
     os.makedirs(folder, exist_ok=True)
     for figure, name in zip(figures, ("QUOPS-shape-scan", "QUOPS-polarization")):
         for ext in ("jpg", "pdf"):
@@ -444,6 +463,21 @@ def check_transpiled_two_qubit_gates(all_qcs):
           f"for {name} (routing adds {max(0, physical - logical)}){note}")
 
 
+def physical_qubits_used():
+    """Physical qubits used by the circuits of qedclib's last execute call (Qiskit), from their
+    transpiled layouts, as a sorted list; None when not known (CUDA-Q, or a circuit has no layout)."""
+    circuits = getattr(qedclib.execute, "last_transpiled_circuits", None)
+    if not circuits:
+        return None
+    qubits = set()
+    for qc in circuits:
+        layout = getattr(qc, "layout", None)
+        if layout is None:
+            return None
+        qubits.update(int(q) for q in layout.final_index_layout())
+    return sorted(qubits)
+
+
 def run_circuits(all_qcs, num_shots: int = 1000, api: str = "qiskit"):
     """Execute the circuits from ``get_circuits`` through qedclib, in one ``submit_circuits`` call.
 
@@ -525,6 +559,7 @@ def estimate_shape_polarization(
     # qedclib's last_exec_time is the execution time the backend reported (IBM: execution spans;
     # local Aer: time_taken); 0 when it reported none and exec_time fell back to wall-clock time
     time_reported = getattr(qedclib.execute, "last_exec_time", 0.0) > 0.0
+    physical_qubits = physical_qubits_used() if api == "qiskit" else None
 
     targets = shape_info["targets"]
     polarization = {
@@ -558,6 +593,7 @@ def estimate_shape_polarization(
             "median_reference_size": shape_info["median_reference_size"],
             "tau_wall": tau_wall,
             "time_reported": time_reported,
+            "physical_qubits": physical_qubits,
             "shots_kept": shots_kept,
             "shots_rejected": 0,
         },
@@ -669,6 +705,9 @@ def run_quops_benchmark(
                 "two_qubit_gates": data.metadata["two_qubit_gates"],
                 "tau_wall": data.metadata["tau_wall"],
                 "time_reported": data.metadata["time_reported"],
+                # kept here only, not also in the saved shape data
+                "physical_qubits": data.metadata.pop("physical_qubits"),
+                "reference_mean": float(np.mean(data.ref)) if data.ref else float("nan"),
                 "shots_kept": data.metadata["shots_kept"],
             }
         )
@@ -706,6 +745,16 @@ def run_quops_benchmark(
             )
         if on_shape is not None:
             on_shape(rows, collected, beta)
+
+        # REF near random: the device or its qubits are faulty, so further shapes mean nothing
+        if data.ref and not float(np.mean(data.ref)) > REF_SUSPECT:
+            if progress is not None:
+                qubits = statistics["physical_qubits"]
+                progress(f"  WARNING: the reference (REF) circuits returned near-random results "
+                         f"(mean polarization {float(np.mean(data.ref)):.2f})"
+                         + (f" on physical qubits {qubits}" if qubits else "")
+                         + ". The device or these qubits may be faulty; the scan stops here.")
+            break
 
     summary = pd.DataFrame(rows)
     if not summary.empty:
