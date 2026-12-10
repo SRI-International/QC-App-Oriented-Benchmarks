@@ -522,6 +522,9 @@ def estimate_shape_polarization(
     counts, tau_wall = run_circuits(all_qcs, num_shots=shots, api=api)
     if counts is None:
         return None  # run stopped
+    # qedclib's last_exec_time is the execution time the backend reported (IBM: execution spans;
+    # local Aer: time_taken); 0 when it reported none and exec_time fell back to wall-clock time
+    time_reported = getattr(qedclib.execute, "last_exec_time", 0.0) > 0.0
 
     targets = shape_info["targets"]
     polarization = {
@@ -554,6 +557,7 @@ def estimate_shape_polarization(
             "two_qubit_gates": two_qubit,
             "median_reference_size": shape_info["median_reference_size"],
             "tau_wall": tau_wall,
+            "time_reported": time_reported,
             "shots_kept": shots_kept,
             "shots_rejected": 0,
         },
@@ -664,6 +668,7 @@ def run_quops_benchmark(
                 "one_qubit_gates": data.metadata["one_qubit_gates"],
                 "two_qubit_gates": data.metadata["two_qubit_gates"],
                 "tau_wall": data.metadata["tau_wall"],
+                "time_reported": data.metadata["time_reported"],
                 "shots_kept": data.metadata["shots_kept"],
             }
         )
@@ -935,8 +940,19 @@ def run(
     end_time = datetime.datetime.now()
     stopped = bool(getattr(qedclib.execute, "cancel_requested", False))
     if not is_simulator(api, backend_id):
-        # on hardware (and IBM fake backends) the timing isn't a gate-execution rate
-        result.omega, result.omega_note = float("nan"), "not available on hardware"
+        # Omega was computed from tau_wall, the BR and RR circuits' exec_time (Eq. 46). On a device
+        # that is the QPU execution time the backend reports (IBM: the job's execution spans, split
+        # evenly over its circuits); on a fake backend it is the simulator's time, as for the simulators.
+        if str(backend_id).startswith("fake_"):
+            if np.isfinite(result.omega):
+                result.omega_note = "simulator throughput (fake backend), not a hardware rate"
+        elif result.shape is not None and np.isfinite(result.omega):
+            at_q = result.summary[(result.summary["width"] == result.shape[0])
+                                  & (result.summary["size"] == result.shape[1])].iloc[0]
+            if bool(at_q.get("time_reported", False)):
+                result.omega_note = "QPU execution time reported by the backend (BR and RR circuits)"
+            else:
+                result.omega, result.omega_note = float("nan"), "the backend reported no execution time"
     print()
     if stopped:
         print(f"... stopped by user after {len(result.summary)} shapes; results so far:")

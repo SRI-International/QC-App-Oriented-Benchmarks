@@ -6,8 +6,7 @@ computers* [[1]](#references), and this implementation follows the reference cod
 PRAQTICE repository [[2]](#references).
 
 > **Status: preview.** Runs on simulators (Qiskit Aer, and CUDA-Q on CPU or GPU) and, through the
-> QED-C execution library, on Qiskit hardware backends; tested on IBM `ibm_fez`. Omega is not yet
-> reported on hardware.
+> QED-C execution library, on Qiskit hardware backends; tested on IBM `ibm_fez` and `ibm_kingston`.
 
 ## Problem outline
 
@@ -103,7 +102,9 @@ below the boundary. The step is saved with the run and shown on the plots.
 **Hardware:** circuits run through qedclib, one batch per shape, so any qedclib backend can be used.
 Each circuit has barriers between its four parts and is transpiled at optimization level 1, so the
 transpiler can't cancel the mirror; on a device backend QUOPS prints each shape's two-qubit gate count
-before and after transpiling. Omega is not reported on hardware. A run can be stopped between shapes
+before and after transpiling. On a device, Omega uses the QPU execution time the backend reports for
+the BR and RR circuits (on IBM, the job's execution spans); if the backend reports none, Omega is not
+given. On simulators and fake backends it is the simulator's throughput, not a hardware rate. A run can be stopped between shapes
 (`qedclib.execute.request_cancel()`); the shapes finished so far are saved.
 
 QUOPS is not part of the suite notebooks or `run_all.py`; run it on its own.
