@@ -7,6 +7,9 @@ PRAQTICE repository [[2]](#references).
 
 > **Status: preview.** Runs on simulators (Qiskit Aer, and CUDA-Q on CPU or GPU) and, through the
 > QED-C execution library, on Qiskit hardware backends; tested on IBM `ibm_fez` and `ibm_kingston`.
+> It follows the PRAQTICE reference code as of September 2026 (commit `2fb6e9a`). The reference code
+> has since (November 2026) moved to a different statistical test and a declared set of shapes
+> tested as a family; those changes are not in this version.
 
 ## Problem outline
 
