@@ -931,6 +931,9 @@ def run(
     noise_label = {"none": "noiseless", "quops": f"QUOPS noise model (depolarizing p1={P_1Q} p2={P_2Q})",
                    "default": ("noise model from exec_options" if "noise_model" in (exec_options or {})
                                else "QED-C default noise model")}[noise]
+    if noise == "default" and getattr(qedclib.execute, "noise", None) is None:
+        # qedclib's default sets no noise model on some targets (CUDA-Q's default is noiseless)
+        noise_label = "noiseless (no default noise model on this target)"
     if not is_simulator(api, backend_id):
         noise_label = "device noise"  # noise models apply to the simulators only
     settings_label = (f"{noise_label} | "
