@@ -137,10 +137,7 @@ def get_circuits(
                                            num_counting_qubits, epsilon, degree, method=method)
             metrics.store_metric(num_qubits, mu, 'create_time', time.time() - ts)
 
-            # collapse the sub-circuit levels used in this benchmark (for qiskit)
-            qc2 = qc.decompose().decompose().decompose().decompose()
-
-            all_qcs[str(num_qubits)][str(mu)] = qc2
+            all_qcs[str(num_qubits)][str(mu)] = qc
 
     return all_qcs, metrics.circuit_metrics
 
