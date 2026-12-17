@@ -10,6 +10,7 @@ This version adds CUDA-Q implementations to more of the benchmarks.
 ### Release 2.1.0 - in development
 
 - **Deutsch-Jozsa on CUDA-Q** -- Deutsch-Jozsa now runs on CUDA-Q as well as Qiskit (`--api cudaq`, or `run(api="cudaq")`). Tested on CUDA-Q 0.13 and 0.16 up to 28 qubits. Qiskit results are unchanged.
+- **CUDA-Q warmup at target setup** -- The automatic warmup circuit now runs when `set_execution_target()` is first called, as on Qiskit, instead of in the first `execute_circuits()` call. It no longer counts in the batch time reported for parallel runs, and a seed set after the target gives the same results on the first run as on later ones. No warmup circuit is sent to remote devices. `execute.auto_warmup = False` still turns it off. Note that CUDA-Q also compiles each kernel the first time it runs; on CUDA-Q 0.16 this adds about 0.1 s to the first circuit of a benchmark, which the warmup does not remove.
 
 ## Version 2.0 Release Notes 
 
