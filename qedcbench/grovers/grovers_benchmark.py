@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 import qedclib
 from qedclib import get_kernel, is_leader, metrics, qcb_mpi
-from qedclib.backend_utils import api_display_name, is_simulator_backend, resolve_exec_options
+from qedclib.backend_utils import api_display_name, resolve_exec_options
 
 benchmark_name = "Grovers Search"
 
@@ -27,6 +27,10 @@ verbose = False
 
 # Circuit size grows significantly with num_qubits (due to mcx gate)
 MAX_QUBITS = 8
+
+# CUDA-Q runs the mcx gate as a single operation, so its circuits stay small; the limit here
+# is the fidelity calculation, which covers all 2**num_qubits outcomes
+MAX_QUBITS_CUDAQ = 20
 
 
 def _check_cudaq_multi_gpu(api=None):
@@ -47,13 +51,13 @@ def get_circuits(
     max_circuits=3,
     # App-specific args
     use_mcx_shim=False,
-    api=None, backend_id=None, provider_backend=None,
+    api=None,
 ):
     """Create Grovers Search benchmark circuits.
 
     Standard args (common to all benchmarks):
         min_qubits: smallest circuit width (default 2)
-        max_qubits: largest circuit width (default 6, clamped to 8)
+        max_qubits: largest circuit width (default 6, clamped to 8, or 20 for cudaq)
         skip_qubits: increment between widths (default 1)
         max_circuits: max circuits per qubit group (default 3)
 
@@ -68,9 +72,10 @@ def get_circuits(
     # Load the API-specific circuit kernel for this benchmark (e.g. qiskit or cudaq)
     kernel = get_kernel("grovers_kernel", api=api)
 
-    if max_qubits > MAX_QUBITS and not is_simulator_backend(api, backend_id, provider_backend):
-        print(f"INFO: {benchmark_name} benchmark is limited to a maximum of {MAX_QUBITS} qubits.")
-        max_qubits = MAX_QUBITS
+    qubit_limit = MAX_QUBITS_CUDAQ if (api or qedclib.get_api()) == "cudaq" else MAX_QUBITS
+    if max_qubits > qubit_limit:
+        print(f"INFO: {benchmark_name} benchmark is limited to a maximum of {qubit_limit} qubits.")
+        max_qubits = qubit_limit
 
     max_qubits = max(2, max_qubits)
     min_qubits = min(max(2, min_qubits), max_qubits)
