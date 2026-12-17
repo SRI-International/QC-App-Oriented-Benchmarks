@@ -78,6 +78,7 @@ verbose_time = False
 last_transpile_time = 0.0    # seconds spent in transpilation
 last_exec_time = 0.0         # QPU execution time (from execution_spans, or sampler wall-clock)
 last_elapsed_time = 0.0      # total wall-clock of the execute call
+last_transpiled_circuits = None  # circuits as sent by the last execute call (after transpiling)
 
 #### the following variables are accessed only through functions ...
 
@@ -1153,8 +1154,9 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
     ##########
     # Standard execution paths — always pass array
 
-    global last_transpile_time, last_exec_time, last_elapsed_time
+    global last_transpile_time, last_exec_time, last_elapsed_time, last_transpiled_circuits
     last_transpile_time = 0.0
+    last_transpiled_circuits = None
     last_exec_time = 0.0
     last_elapsed_time = 0.0
     ts_execute = time.time()
@@ -1186,9 +1188,14 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
         elif this_noise is not None and not sampler and backend_name.endswith("qasm_simulator"):
             # Noisy simulator path — transpile to noise model's basis gates only;
             # don't pass backend alongside basis_gates (Qiskit 2.x warning)
+            # Default to level 1: Qiskit's default level 2 can produce non-equivalent
+            # circuits with the default noise model's basis (seen in Grover's, AE, QUOPS)
             ts_transpile = time.time()
             trans_qcs = transpile(circuits,
-                basis_gates=this_noise.basis_gates)
+                basis_gates=this_noise.basis_gates,
+                optimization_level=optimization_level if optimization_level is not None else 1,
+                layout_method=layout_method,
+                routing_method=routing_method)
             last_transpile_time = time.time() - ts_transpile
 
             # Copy noise model QV to metrics if available
@@ -1226,6 +1233,8 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
         # Return empty result with pseudo job_id
         pseudo_job = Job()
         return (pseudo_job.job_id(), ExecutionResult([{} for _ in circuits]))
+
+    last_transpiled_circuits = trans_qcs
 
     # Extract job_id before waiting
     try:

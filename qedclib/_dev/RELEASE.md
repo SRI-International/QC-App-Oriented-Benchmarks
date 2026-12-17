@@ -30,31 +30,39 @@ Add a new section to `doc/docs/release_notes.md` under the current major version
 - Change description
 ```
 
-## 3. Commit and Push to GitHub
+## 3. Rebuild the Documentation
 
-```bash
-git add -A
-git commit -m "Bump version to X.Y.Z"
-git push
-git tag vX.Y.Z
-git push --tags
-```
-
-## 4. Rebuild and Deploy Documentation
+Build the docs before tagging, so the release commit includes the updated `doc/site/`:
 
 ```bash
 cd doc
 python -m mkdocs build
-python -m mkdocs gh-deploy
 cd ..
 ```
 
-Then commit the updated `doc/site/` if it changed:
+Don't run `mkdocs gh-deploy`. The GitHub Action `.github/workflows/deploy_docs.yml` builds and
+deploys the docs to GitHub Pages whenever a change under `doc/` reaches `master`. A manual
+`gh-deploy` after that is rejected, because gh-pages has already moved on.
+
+## 4. Commit, Merge and Tag
+
+Commit the version files, release notes and `doc/site/` together, adding files by name (the repo
+has many untracked files, so avoid `git add -A`):
 
 ```bash
-git add doc/site/
-git commit -m "Update docs for vX.Y.Z"
+git add pyproject.toml pyproject-qedclib.toml qedclib/pyproject.toml qedclib/__init__.py doc/docs/ doc/site/
+git commit -m "Bump version to X.Y.Z; release notes; docs site"
 git push
+```
+
+If the work is on a branch, open a pull request to `master` and merge it. Then tag the merged
+commit on `master`:
+
+```bash
+git checkout master
+git pull
+git tag vX.Y.Z
+git push --tags
 ```
 
 ## 5. Build PyPI Packages

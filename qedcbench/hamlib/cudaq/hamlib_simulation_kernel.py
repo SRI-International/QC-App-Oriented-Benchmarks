@@ -199,24 +199,13 @@ def convert_to_spin_op (num_qubits: int,
 """
 Extract the coefficients and Pauli words from the provided Hamiltonian for use in the Trotter step.
 """
+# Iterate over the terms directly; SpinOperator.for_each_term() was removed in CUDA-Q 0.16.
 def extractCoefficients(hamiltonian: cudaq.SpinOperator) -> List[float]:
-    result = []
-    if hasattr(hamiltonian, "for_each_term"):
-        hamiltonian.for_each_term(
-            lambda term: result.append(term.get_coefficient().real))
-    else:
-        result.extend(
-            term.evaluate_coefficient().real for term in hamiltonian)
-    return result
+    return [term.evaluate_coefficient().real for term in hamiltonian]
 
+# Pad each word to the full qubit count; newer CUDA-Q drops identity qubits from a term.
 def extractWords(hamiltonian: cudaq.SpinOperator) -> List[str]:
-    result = []
-    if hasattr(hamiltonian, "for_each_term"):
-        hamiltonian.for_each_term(
-            lambda term: result.append(term.to_string(False)))
-    else:
-        result.extend(term.get_pauli_word() for term in hamiltonian)
-    return result
+    return [term.get_pauli_word(hamiltonian.qubit_count) for term in hamiltonian]
  
  
 def convert_sparse_to_dense(sparse_pauli_terms, num_qubits):
