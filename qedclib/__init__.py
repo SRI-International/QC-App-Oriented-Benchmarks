@@ -33,7 +33,7 @@ from qedclib import job_store
 # Set after initialize() or get_kernel() loads the API-specific execute module
 execute = None
 
-__version__ = "2.0.12"
+__version__ = "2.1.0"
 
 # Benchmark root registration for dynamic kernel loading
 _benchmark_root = None
