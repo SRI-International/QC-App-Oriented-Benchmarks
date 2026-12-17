@@ -94,10 +94,7 @@ def get_circuits(
             qc = kernel.AmplitudeEstimation(num_state_qubits, num_counting_qubits, a_)
             metrics.store_metric(num_qubits, circuit_id, 'create_time', time.time() - ts)
 
-            # collapse the 3 sub-circuit levels used in this benchmark (for qiskit)
-            qc2 = qc.decompose().decompose().decompose()
-
-            all_qcs[str(num_qubits)][str(circuit_id)] = qc2
+            all_qcs[str(num_qubits)][str(circuit_id)] = qc
 
     return all_qcs, metrics.circuit_metrics
 
