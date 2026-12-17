@@ -19,7 +19,7 @@ While the CUDA Quantum implementation of the quantum kernel for this benchmark i
 
     bernstein_vazirani/cudaq/bv_kernel.py
 
-As of now, 4 of the benchmarks have been implemented for CUDA Quantum, with kernels contained within the **cudaq** sub-directory for each: **bernstein_vazirani, hidden_shift, quantum_fourier_transform, and phase_estimation**. More coming soon. Instructions for running benchmarks on CUDA Quantum are presented below.
+The following benchmarks have been implemented for CUDA Quantum, with kernels contained within the **cudaq** sub-directory for each: **amplitude_estimation, bernstein_vazirani, deutsch_jozsa, grovers, hamlib, hidden_shift, monte_carlo, phase_estimation, and quantum_fourier_transform**. The **quops** benchmark also runs on CUDA Quantum, with its kernel in **cudaq_kernel**. More coming soon. Instructions for running benchmarks on CUDA Quantum are presented below.
 
 Note that for the Qiskit version of the benchmarks, we retained a version of the benchmark main program in the **qiskit** sub-directory, in order to provide backwards compatibility for users, during this transition period and until the change has been implemented across the entire suite. 
 
