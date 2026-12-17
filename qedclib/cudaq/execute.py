@@ -135,8 +135,8 @@ def request_cancel():
     global cancel_requested
     cancel_requested = True
 
-# Auto-warmup: execute a tiny circuit on first call to execute_circuits() to prime the JIT
-auto_warmup = False
+# Auto-warmup: execute a tiny circuit the first time an execution target is set to prime the JIT
+auto_warmup = True
 _warmup_done = False
 
 # Parallel execution flag — when True, execute_circuits() will distribute
@@ -607,6 +607,38 @@ def set_execution_target(backend_id=None, provider_backend=None,
     metrics.set_plot_subtitle(f"Device = {device_name}")
 
     print(f"... configure execution for target backend_id = {backend_id}")
+
+    # Warmup here so that CUDA-Q's startup cost is not included in execution timing and the
+    # warmup does not draw random numbers after the caller sets a seed. If set_execution_target()
+    # is not called, or in hybrid mode (GPUs are not pooled yet), the warmup happens on the
+    # first execute_circuits() call instead.
+    if not hybrid_mode:
+        _do_warmup()
+
+
+def _do_warmup():
+    """Run a tiny circuit to prime CUDA-Q (GPU and JIT compiler startup).
+    Only runs once -- subsequent calls are no-ops via the _warmup_done flag.
+    CUDA-Q still compiles each kernel the first time that kernel runs."""
+    global _warmup_done
+    if not auto_warmup or _warmup_done:
+        return
+    # don't submit a warmup job to a remote device
+    if cudaq.get_target().is_remote():
+        return
+    _warmup_done = True
+    try:
+        @cudaq.kernel
+        def _warmup_kernel():
+            q = cudaq.qubit()
+            h(q)
+            mz(q)
+        cudaq.sample(_warmup_kernel, shots_count=1)
+        if verbose:
+            print("... warmup circuit executed")
+    except Exception:
+        pass  # warmup is best-effort
+
 
 _NOISE_CAPABLE_TARGETS = {
     "nvidia",
@@ -1349,26 +1381,13 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
     if params is not None:
         circuits = _bind_params_to_cudaq_circuits(circuits[0], params)
 
-    global _warmup_done
     this_noise = _resolve_noise_model()
 
     if verbose:
         print(f"... execute_circuits({len(circuits)}, {num_shots}, wait={wait}, gpus_per_circuit={gpus_per_circuit})")
 
-    # Auto-warmup: run a tiny circuit to prime the JIT compiler on first execution
-    if auto_warmup and not _warmup_done:
-        _warmup_done = True
-        try:
-            @cudaq.kernel
-            def _warmup_kernel():
-                q = cudaq.qubit()
-                h(q)
-                mz(q)
-            _sample_or_run([_warmup_kernel, []], 1, noise=this_noise)
-            if verbose:
-                print("... warmup circuit executed")
-        except Exception:
-            pass  # warmup is best-effort
+    # Warmup if not already done in set_execution_target()
+    _do_warmup()
 
     # Reset timing decomposition
     global last_transpile_time, last_exec_time, last_elapsed_time
