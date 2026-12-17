@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 from qedclib import initialize
+from qedclib.backend_utils import resolve_exec_options
 
 # Benchmark Name
 benchmark_name = "Image Recognition"
@@ -65,6 +66,7 @@ def get_args():
     parser.add_argument("--method", "-m", default=2, help="Algorithm Method", type=int)
     parser.add_argument("--max_iter", "-i", default=300, help="Maximum iterations", type=int)
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--noplot", "-nop", action="store_true", help="Do not plot results")
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
@@ -84,7 +86,7 @@ if __name__ == "__main__":
         method=args.method,
         max_iter=args.max_iter,
         backend_id=args.backend_id,
-        exec_options={"noise_model": None} if args.nonoise else {},
+        exec_options=resolve_exec_options(args),
         api=args.api,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
         max_batch_size=args.max_batch_size,

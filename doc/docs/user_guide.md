@@ -206,6 +206,14 @@ Qiskit's `rx/ry/rz/cx` basis. Noise is supported here for `nvidia`, `tensornet`,
 `tensornet-mps`, and `density-matrix-cpu`; `qpp-cpu` and hardware targets run
 without a simulator noise model.
 
+On the command line, pass them as JSON with `--exec_options` (`-e`). Use `--nonoise` (`-non`) to turn simulator noise off; the two can be combined:
+
+```bash
+python bv_benchmark.py --nonoise
+python bv_benchmark.py --exec_options '{"optimization_level": 0}'
+python bv_benchmark.py --api cudaq --exec_options '{"option": "fp64"}'
+```
+
 ### Running on Hardware
 
 By default, benchmarks run on local simulators. To run on real hardware:

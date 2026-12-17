@@ -1151,6 +1151,7 @@ def get_args():
     parser.add_argument("--group_method", "-gm", default=None, help="Method for creating commuting groups, e.g. 'simple','1','2', 'N'")   
     parser.add_argument("--max_batch_size", "-mbs", default=None, help="Max circuits per execution batch", type=int)
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--warmup", "-w", action="store_true", help="Exclude first circuit from timing stats as warmup")
     parser.add_argument("--use_inverse_flag", "-inverse", action="store_true", help="Use inverse evolution")
@@ -1162,7 +1163,6 @@ def get_args():
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
     parser.add_argument("--data_suffix", "-suffix", default=None, help="Suffix appended to data file name", type=str)
     parser.add_argument("--profile", "-prof", action="store_true", help="Profile with cProfile")
-    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--gpus_per_circuit", "-gpc", default=None, help="Number of GPUs for distributed statevector per circuit (None=all available, 1=max parallelism)", type=int)
     parser.add_argument("--parallel", "-pm", action="store_true", help="Enable parallel circuit execution")
     return parser.parse_args()
@@ -1211,7 +1211,7 @@ def do_run(args):
         plot_results=not args.noplot,
         draw_circuits=not args.nodraw,
         backend_id=args.backend_id,
-        exec_options = resolve_exec_options(args),
+        exec_options=resolve_exec_options(args),
         api=args.api,
         warmup=args.warmup,
         max_batch_size=args.max_batch_size,

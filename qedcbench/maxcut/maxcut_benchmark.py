@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 from qedclib import initialize
-from qedclib.backend_utils import (resolve_exec_options)
+from qedclib.backend_utils import resolve_exec_options
 
 # Benchmark Name
 benchmark_name = "MaxCut"
@@ -127,9 +127,9 @@ def get_args():
     parser.add_argument("--parameterized", action="store_true", help="Use parameterized circuit path")
     parser.add_argument("--skip_fidelity", action="store_true", help="Skip fidelity calculation")
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--warmup", "-w", action="store_true", help="Exclude first circuit from timing stats as warmup")
-    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--noplot", "-nop", action="store_true", help="Do not plot results")
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
     parser.add_argument("--max_batch_size", "-mbs", default=0, help="Max batch size for circuit execution (0=no limit)", type=int)
@@ -151,7 +151,7 @@ if __name__ == "__main__":
         parameterized=args.parameterized,
         do_fidelities=not args.skip_fidelity,
         backend_id=args.backend_id,
-        exec_options = resolve_exec_options(args),
+        exec_options=resolve_exec_options(args),
         api=args.api,
         warmup=args.warmup,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
