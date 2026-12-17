@@ -44,6 +44,13 @@ MIN_STATE_QUBITS_M1 = 2
 MAX_QUBITS = 10
 
 
+def effective_num_state_qubits(method, num_state_qubits):
+    """Method 1 needs at least 2 state qubits; used both to create and to score the circuits."""
+    if method == 1 and num_state_qubits == MIN_STATE_QUBITS:
+        return MIN_STATE_QUBITS_M1
+    return num_state_qubits
+
+
 ############### Get Circuits
 
 def get_circuits(
@@ -92,8 +99,7 @@ def get_circuits(
         if min_qubits < MIN_QUBITS_M1:
             min_qubits = MIN_QUBITS_M1
 
-    if (method == 1) and (num_state_qubits == MIN_STATE_QUBITS):
-        num_state_qubits = MIN_STATE_QUBITS_M1
+    num_state_qubits = effective_num_state_qubits(method, num_state_qubits)
 
     skip_qubits = max(1, skip_qubits)
 
@@ -152,7 +158,7 @@ def analyze_and_print_result(qc, result, num_counting_qubits, mu, num_shots,
         exact = 0.5
 
     counts = result.get_counts(qc)
-    correct_dist = a_to_bitstring(exact, num_counting_qubits)
+    correct_dist = a_to_bitstring(exact, num_counting_qubits, method, c_star)
     thermal_dist = metrics.uniform_dist(num_counting_qubits)
 
     if verbose:
@@ -165,7 +171,10 @@ def analyze_and_print_result(qc, result, num_counting_qubits, mu, num_shots,
     if verbose: print(f"  ... fidelity: {fidelity}")
     return counts, fidelity
 
-def a_to_bitstring(a, num_counting_qubits):
+def a_to_bitstring(a, num_counting_qubits, method=2, c_star=1.0):
+    # method 1 encodes the value scaled by c_star (as in mc_utils.mc_dist)
+    if method == 1:
+        a = ((a - 0.5) * c_star) + 0.5
     m = num_counting_qubits
     num1 = round(np.arcsin(np.sqrt(a)) / np.pi * 2**m)
     num2 = round((np.pi - np.arcsin(np.sqrt(a))) / np.pi * 2**m)
@@ -221,6 +230,8 @@ def run_circuits(all_qcs,
     get_kernel("mc_kernel", api=api)
     ex = qedclib.execute
     ex.verbose = verbose
+
+    num_state_qubits = effective_num_state_qubits(method, num_state_qubits)
 
     if context is None:
         context = f"{benchmark_name} ({method}) Benchmark"
