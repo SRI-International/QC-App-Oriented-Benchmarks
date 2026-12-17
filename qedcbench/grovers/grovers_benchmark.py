@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 import qedclib
 from qedclib import get_kernel, is_leader, metrics
+from qedclib.backend_utils import resolve_exec_options
 
 benchmark_name = "Grovers Search"
 
@@ -247,6 +248,7 @@ def get_args():
     parser.add_argument("--use_mcx_shim", action="store_true", help="Use MCX Shim")
     parser.add_argument("--max_batch_size", "-mbs", default=None, help="Max circuits per execution batch", type=int)
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--noplot", "-nop", action="store_true", help="Do not plot results")
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
@@ -262,7 +264,7 @@ if __name__ == '__main__':
         skip_qubits=args.skip_qubits, max_circuits=args.max_circuits,
         num_shots=args.num_shots, use_mcx_shim=args.use_mcx_shim,
         backend_id=args.backend_id,
-        exec_options={"noise_model": None} if args.nonoise else {},
+        exec_options=resolve_exec_options(args),
         api=args.api, max_batch_size=args.max_batch_size,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
         parallel=args.parallel)

@@ -448,22 +448,28 @@ def set_execution_target(backend_id=None, provider_backend=None,
     if provider_backend != None:
         backend = provider_backend
     
+    # exec_options can be a dict or a JSON string
+    if isinstance(exec_options, str):
+        try:
+            exec_options = json.loads(exec_options)
+            if not isinstance(exec_options, dict):
+                raise ValueError("`exec_options` must be a JSON object")
+        except ValueError:
+            print(f"    ... Invalid `exec_options`; using default options.")
+            exec_options = None
+
     # When hybrid mode (gpus_per_circuit > 1) is used, skip cudaq.set_target here.
     hybrid_mode = gpus_per_circuit is not None and gpus_per_circuit > 1
     if not hybrid_mode:
         backend_options = {"option" : "fp32"}
         if mpi.enabled():
             backend_options = {"option" : "mgpu,fp32"}
-        elif exec_options is not None and isinstance(exec_options, str):
-            try:
-                backend_options = json.loads(exec_options)
-                for key, value in backend_options.items():
-                    if not isinstance(key, str):
-                        raise ValueError("`exec_options` keys must be strings")
-                    if not isinstance(value, (str, int, float, bool)):
-                        raise ValueError("`exec_options` values must be str, int, float, or bool")
-            except:
-                print(f"    ... Invalid `exec_options`; using default options.")
+        elif exec_options is not None:
+            # Options such as {"option": "fp64"} go to cudaq.set_target(). Skip noise_model, handled
+            # below, and values set_target() can't take (such as the executors used with Qiskit).
+            for key, value in exec_options.items():
+                if key != "noise_model" and isinstance(value, (str, int, float, bool)):
+                    backend_options[key] = value
 
         cudaq.set_target(backend_id, **backend_options)
 

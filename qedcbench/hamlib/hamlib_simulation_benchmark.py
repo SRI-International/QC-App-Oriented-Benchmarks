@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 import qedclib
 from qedclib import initialize, metrics
 from qedclib import qcb_mpi as mpi
+from qedclib.backend_utils import resolve_exec_options
 
 
 api_ = "qiskit" 
@@ -1208,7 +1209,7 @@ def do_run(args):
         plot_results=not args.noplot,
         draw_circuits=not args.nodraw,
         backend_id=args.backend_id,
-        exec_options = {"noise_model" : None} if args.nonoise else args.exec_options,
+        exec_options=resolve_exec_options(args),
         api=args.api,
         max_batch_size=args.max_batch_size,
         gpus_per_circuit=args.gpus_per_circuit,

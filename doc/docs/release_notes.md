@@ -11,6 +11,8 @@ This version adds CUDA-Q implementations to more of the benchmarks.
 
 - **Deutsch-Jozsa on CUDA-Q** -- Deutsch-Jozsa now runs on CUDA-Q as well as Qiskit (`--api cudaq`, or `run(api="cudaq")`). Tested on CUDA-Q 0.13 and 0.16 up to 28 qubits. Qiskit results are unchanged.
 - **CUDA-Q warmup at target setup** -- The automatic warmup circuit now runs when `set_execution_target()` is first called, as on Qiskit, instead of in the first `execute_circuits()` call. It no longer counts in the batch time reported for parallel runs, and a seed set after the target gives the same results on the first run as on later ones. No warmup circuit is sent to remote devices. `execute.auto_warmup = False` still turns it off. Note that CUDA-Q also compiles each kernel the first time it runs; on CUDA-Q 0.16 this adds about 0.1 s to the first circuit of a benchmark, which the warmup does not remove.
+- **`--exec_options` restored** -- The `--exec_options` (`-e`) command-line option, left out of most benchmarks when they were restructured for 2.0, is back, and is now available in all benchmarks except Quantum Reinforcement Learning and QUOPS. It takes a JSON object, for example `-e '{"optimization_level": 0}'` on Qiskit or `-e '{"option": "fp64"}'` on CUDA-Q. It can be combined with `--nonoise`, which used to discard it, and it now works on Qiskit, where it used to fail. Invalid JSON stops the run with an error message.
+- **CUDA-Q execution options** -- `exec_options` now accepts target options such as `{"option": "fp64"}` in a dict as well as in a JSON string; in a dict they were ignored. `noise_model` now works in a JSON string too. With MPI, target options are still not used, as before.
 
 ## Version 2.0 Release Notes 
 
