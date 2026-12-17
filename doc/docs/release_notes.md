@@ -3,6 +3,14 @@
 The **QED-C Application-Oriented Benchmarks** suite is continually evolving, with issues fixed and enhancements made to add features.
 This section presents a brief record of relevant changes made to each version that has been released. Latest version is at the top.
 
+## Version 2.1 Release Notes
+
+This version adds CUDA-Q implementations to more of the benchmarks.
+
+### Release 2.1.0 - in development
+
+- **Deutsch-Jozsa on CUDA-Q** -- Deutsch-Jozsa now runs on CUDA-Q as well as Qiskit (`--api cudaq`, or `run(api="cudaq")`). Tested on CUDA-Q 0.13 and 0.16 up to 28 qubits. Qiskit results are unchanged.
+
 ## Version 2.0 Release Notes 
 
 This version constitutes a major refactor of the entire benchmark repository. For the previous repository structure, use branch **master-260411-v1.2.2**.
