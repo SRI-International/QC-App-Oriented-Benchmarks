@@ -72,10 +72,7 @@ def get_circuits(
             qc = kernel.DeutschJozsa(num_qubits, type)
             metrics.store_metric(num_qubits, circuit_id, 'create_time', time.time()-ts)
 
-            # collapse the sub-circuit levels used in this benchmark (for qiskit)
-            qc2 = qc.decompose()
-
-            all_qcs[str(num_qubits)][str(circuit_id)] = qc2
+            all_qcs[str(num_qubits)][str(circuit_id)] = qc
 
     return all_qcs, metrics.circuit_metrics
 

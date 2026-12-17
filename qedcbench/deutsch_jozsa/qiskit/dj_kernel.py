@@ -106,8 +106,11 @@ def DeutschJozsa (num_qubits, type):
     if QC_ == None or num_qubits <= 6:
         if num_qubits < 9: QC_ = qc
 
+    # collapse the sub-circuit levels used in this benchmark (for qiskit)
+    qc2 = qc.decompose()
+
     # return a handle to the circuit
-    return qc
+    return qc2
 
 
 ############### BV Circuit Drawer
