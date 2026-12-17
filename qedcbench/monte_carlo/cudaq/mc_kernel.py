@@ -232,14 +232,13 @@ def _mc_iqft(register: cudaq.qview):
 
 
 @cudaq.kernel
-def mc_kernel(num_state_qubits: int, num_counting_qubits: int,
+def mc_kernel(num_qubits: int, num_state_qubits: int, num_counting_qubits: int,
               kinds: List[int], targets: List[int], thetas: List[float],
               ctrl_indices: List[int], ctrl_states: List[int],
               ctrl_offsets: List[int]):
-    total = num_counting_qubits + num_state_qubits + 1
-    qubits = cudaq.qvector(total)
+    qubits = cudaq.qvector(num_qubits)
     counting = qubits[0:num_counting_qubits]
-    state_obj = qubits[num_counting_qubits:total]
+    state_obj = qubits[num_counting_qubits:num_qubits]
 
     # Prepare state from A, and counting qubits with H transform
     _apply_A_gates(state_obj, kinds, targets, thetas,
@@ -270,13 +269,15 @@ def MonteCarloSampling(target_dist, f, num_state_qubits, num_counting_qubits,
     else:
         A = _build_A_arrays_method2(num_state_qubits)
 
-    params = [num_state_qubits, num_counting_qubits,
+    # num_qubits must be the first argument, as it is used to compute the circuit metrics
+    num_qubits = num_state_qubits + 1 + num_counting_qubits
+    params = [num_qubits, num_state_qubits, num_counting_qubits,
               A["kinds"], A["targets"], A["thetas"],
               A["ctrl_indices"], A["ctrl_states"], A["ctrl_offsets"]]
-    qc = [mc_kernel, params, {"counts_dict": True}]
+    qc = [mc_kernel, params]
 
     global QC_
-    if num_state_qubits + 1 + num_counting_qubits <= 6:
+    if num_qubits <= 6:
         QC_ = qc
     return qc
 

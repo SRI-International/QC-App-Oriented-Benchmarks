@@ -45,6 +45,7 @@ MAX_QUBITS = 10
 
 
 def effective_num_state_qubits(method, num_state_qubits):
+    """Method 1 needs at least 2 state qubits; used both to create and to score the circuits."""
     if method == 1 and num_state_qubits == MIN_STATE_QUBITS:
         return MIN_STATE_QUBITS_M1
     return num_state_qubits
@@ -168,6 +169,7 @@ def analyze_and_print_result(qc, result, num_counting_qubits, mu, num_shots,
     return counts, fidelity
 
 def a_to_bitstring(a, num_counting_qubits, method=2, c_star=1.0):
+    # method 1 encodes the value scaled by c_star (as in mc_utils.mc_dist)
     if method == 1:
         a = ((a - 0.5) * c_star) + 0.5
     m = num_counting_qubits
@@ -225,6 +227,7 @@ def run_circuits(all_qcs,
     get_kernel("mc_kernel", api=api)
     ex = qedclib.execute
     ex.verbose = verbose
+
     num_state_qubits = effective_num_state_qubits(method, num_state_qubits)
 
     if context is None:

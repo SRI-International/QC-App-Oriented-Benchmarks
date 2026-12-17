@@ -2,6 +2,8 @@
 
 The Quantum Monte Carlo Sampling Algorithm presented here is an application of the [Quantum Amplitude Estimation](../amplitude_estimation) routine we implemented as benchmark. We notice that this quantum algorithm performs quadratically better than any known classical algorithm. We follow the process outlined in [[1]](#references).
 
+On CUDA-Q, this benchmark requires version 0.16 or later.
+
 ## Problem outline
 
 This algorithm aims to estimate the expected value of some function of a random variable <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}E[f(X)]"> given quantum oracle access to the probability distribution of the variable <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\,p(X)"> and the function of interest <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\,f(\cdot)">. For a distribution <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\,p(X)"> which is potentially not analytically known or otherwise difficult to calculate directly, it might not be feasible to get an exact result for the expectation value of the function applied to the distribution. Both the classical and quantum versions of the algorithm utilize methods to approximate this expectation value by utilizing calls to the distribution.

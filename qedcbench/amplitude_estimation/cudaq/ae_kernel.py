@@ -98,9 +98,8 @@ def ae_iqft(register: cudaq.qview):
 
 
 @cudaq.kernel
-def ae_kernel(num_state_qubits: int, num_counting_qubits: int, theta: float,
+def ae_kernel(num_qubits: int, num_state_qubits: int, num_counting_qubits: int, theta: float,
               psi_zero: List[int], psi_one: List[int]):
-    num_qubits = num_state_qubits + 1 + num_counting_qubits
     qubits = cudaq.qvector(num_qubits)
 
     # Prepare state from A, and counting qubits with H transform
@@ -143,16 +142,17 @@ def _psi_bits(psi, default_bit: int, num_state_qubits: int, name: str):
 
 def AmplitudeEstimation(num_state_qubits: int, num_counting_qubits: int, a,
                         psi_zero=None, psi_one=None):
+    num_qubits = num_state_qubits + 1 + num_counting_qubits
     theta = 2.0 * math.asin(math.sqrt(a))
     psi_zero_bits = _psi_bits(psi_zero, 0, num_state_qubits, "psi_zero")
     psi_one_bits = _psi_bits(psi_one, 1, num_state_qubits, "psi_one")
+    # num_qubits must be the first argument, as it is used to compute the circuit metrics
     qc = [ae_kernel,
-          [num_state_qubits, num_counting_qubits, theta,
-           psi_zero_bits, psi_one_bits],
-          {"counts_dict": True}]
+          [num_qubits, num_state_qubits, num_counting_qubits, theta,
+           psi_zero_bits, psi_one_bits]]
 
     global QC_
-    if num_counting_qubits + num_state_qubits + 1 <= 6:
+    if num_qubits <= 6:
         QC_ = qc
 
     return qc
