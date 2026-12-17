@@ -52,7 +52,6 @@ def get_args():
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
     parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
-    parser.add_argument("--warmup", "-w", action="store_true", help="Exclude first circuit from timing stats as warmup")
     parser.add_argument("--noplot", "-nop", action="store_true", help="Do not plot results")
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
     parser.add_argument("--parallel", "-pm", action="store_true", help="Enable parallel circuit execution")
@@ -72,7 +71,6 @@ if __name__ == "__main__":
         backend_id=args.backend_id,
         exec_options = resolve_exec_options(args),
         api=args.api,
-        warmup=args.warmup,
         max_batch_size=args.max_batch_size,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
         parallel=args.parallel)
