@@ -372,6 +372,11 @@ mpirun -np 4 python -m mpi4py benchmark.py -a cudaq -gpc 4
 
 benchmark.run(**app_args, **exec_options)
 </code></pre>
+<p>On the command line, pass them as JSON with <code>--exec_options</code> (<code>-e</code>). Use <code>--nonoise</code> (<code>-non</code>) to turn simulator noise off; the two can be combined:</p>
+<pre><code class="language-bash">python bv_benchmark.py --nonoise
+python bv_benchmark.py --exec_options '{&quot;optimization_level&quot;: 0}'
+python bv_benchmark.py --api cudaq --exec_options '{&quot;option&quot;: &quot;fp64&quot;}'
+</code></pre>
 <h3 id="running-on-hardware">Running on Hardware</h3>
 <p>By default, benchmarks run on local simulators. To run on real hardware:</p>
 <ol>
