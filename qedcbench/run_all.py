@@ -59,6 +59,7 @@ ALL_UNIFORM_BENCHMARKS_QISKIT = [
     "amplitude_estimation",
     "monte_carlo",
     "hamiltonian_simulation",
+    "deutsch_jozsa",
 ]
 
 ALL_UNIFORM_BENCHMARKS_CUDAQ = [
@@ -66,6 +67,10 @@ ALL_UNIFORM_BENCHMARKS_CUDAQ = [
     "bernstein_vazirani",
     "quantum_fourier_transform",
     "phase_estimation",
+    "deutsch_jozsa",
+    "grovers",
+    "amplitude_estimation",
+    "monte_carlo",
 ]
 
 
@@ -100,6 +105,9 @@ def import_benchmark(name):
     elif name == "amplitude_estimation":
         from qedcbench.amplitude_estimation import ae_benchmark
         return ae_benchmark
+    elif name == "deutsch_jozsa":
+        from qedcbench.deutsch_jozsa import dj_benchmark
+        return dj_benchmark
     elif name == "grovers":
         from qedcbench.grovers import grovers_benchmark
         return grovers_benchmark
