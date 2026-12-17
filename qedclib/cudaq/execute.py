@@ -879,13 +879,12 @@ def get_circuit_metrics(qc, qc_size):
         
         total_gates = resources.count()
         
-        controlled_gates = ['x', 'y', 'z', 'r1', 'rx', 'ry', 'rz']
+        # Count every controlled gate once, whatever its number of controls, as the
+        # Qiskit version does (e.g. the multi-controlled gates in Grover's)
         two_qubit_gates = 0
-        for gate in controlled_gates:
-            for num_controls in range(1, qc_size):
-                two_qubit_gates += (
-                    num_controls * resources.count_controls(gate, num_controls)
-                )
+        for gate in ('x', 'y', 'z', 'h', 's', 't', 'r1', 'rx', 'ry', 'rz', 'swap'):
+            for num_controls in range(1, max(qc_size, 2)):
+                two_qubit_gates += resources.count_controls(gate, num_controls)
         
         #print(f"... depth = {resources.count_depth()}") # doesn't exist yet
         #print(f"Total: {total_gates}, 2-qubit: {two_qubit_gates}")
