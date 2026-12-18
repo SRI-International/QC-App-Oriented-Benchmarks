@@ -178,6 +178,17 @@ def configure_backend(backend_id, run_args):
         run_args["provider_backend"] = provider.get_backend()
         return
 
+    # Ojanvu backends: "ojanvu" or "ojanvu_planck2" for Ojanvu Planck 2
+    if backend_id.startswith("ojanvu"):
+        from types import SimpleNamespace
+        from qedclib.executors import ojanvu_executor
+
+        target = "planck2" if backend_id in ("ojanvu", "ojanvu_planck2") else backend_id.removeprefix("ojanvu_")
+        run_args["backend_id"] = f"ojanvu_{target}"
+        run_args["provider_backend"] = SimpleNamespace(name=lambda: f"ojanvu_{target}")
+        run_args["exec_options"] = {"executor": ojanvu_executor.run, "device": target}
+        return
+
     # Local simulators: no special setup needed
 
 
