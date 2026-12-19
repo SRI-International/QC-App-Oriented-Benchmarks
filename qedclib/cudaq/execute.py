@@ -326,6 +326,9 @@ def _execute_groups_parallel_mpi(circuit_groups, num_shots_list):
 #noise = 'DEFAULT'
 noise=None
 
+# While a noise model given in exec_options is in use: (that model, the setting before it)
+_noise_from_options = None
+
 # Initialize circuit execution module
 # Create array of batched circuits and a dict of active circuits 
 # Configure a handler for processing circuits on completion
@@ -475,14 +478,20 @@ def set_execution_target(backend_id=None, provider_backend=None,
 
     # Handle noise_model in exec_options (same pattern as qiskit)
     # Values: None = no noise, "default" = built-in depolarization model, or a cudaq.NoiseModel object
-    global noise
+    # It applies until the next call, which goes back to the setting before it
+    global noise, _noise_from_options
+    if _noise_from_options is not None and noise is _noise_from_options[0]:
+        noise = _noise_from_options[1]
+    _noise_from_options = None
     if exec_options is not None and isinstance(exec_options, dict):
         if "noise_model" in exec_options:
+            noise_before = noise
             nm = exec_options["noise_model"]
             if nm == "default":
                 set_default_noise_model()
             else:
                 noise = nm
+            _noise_from_options = (noise, noise_before)
             if verbose:
                 print(f"  ... noise model set from exec_options: {noise}")
 
@@ -530,7 +539,8 @@ def _do_warmup():
 # of the basis states, |0> and |1>, with a user provided probability.
 # DEVNOTE: there are no two qubit error settings here
 def set_default_noise_model():
-    global noise
+    global noise, _noise_from_options
+    _noise_from_options = None
     
     # We will begin by defining an empty noise model that we will add
     # our depolarization channel to.
@@ -564,7 +574,8 @@ def set_default_noise_model():
 # Configure execution to use the given noise model
 def set_noise_model(noise_model = None):
     
-    global noise
+    global noise, _noise_from_options
+    _noise_from_options = None
     noise = noise_model
     
     if verbose:
