@@ -151,11 +151,12 @@ def analyze_and_print_result(qc, result, num_counting_qubits, mu, num_shots,
     f = functools.partial(f_of_X, num_state_qubits=num_state_qubits)
     if method == 1:
         exact = mc_utils.estimated_value(target_dist, f)
+        correct_dist = mc_utils.mc_bit_dist(num_counting_qubits, exact, c_star)
     elif method == 2:
         exact = 0.5
+        correct_dist = a_to_bitstring(exact, num_counting_qubits)
 
     counts = result.get_counts(qc)
-    correct_dist = a_to_bitstring(exact, num_counting_qubits, method, c_star)
     thermal_dist = metrics.uniform_dist(num_counting_qubits)
 
     if verbose and is_leader():
@@ -168,10 +169,7 @@ def analyze_and_print_result(qc, result, num_counting_qubits, mu, num_shots,
     if verbose and is_leader(): print(f"  ... fidelity: {fidelity}")
     return counts, fidelity
 
-def a_to_bitstring(a, num_counting_qubits, method=2, c_star=1.0):
-    # method 1 encodes the value scaled by c_star (as in mc_utils.mc_dist)
-    if method == 1:
-        a = ((a - 0.5) * c_star) + 0.5
+def a_to_bitstring(a, num_counting_qubits):
     m = num_counting_qubits
     num1 = round(np.arcsin(np.sqrt(a)) / np.pi * 2**m)
     num2 = round((np.pi - np.arcsin(np.sqrt(a))) / np.pi * 2**m)
