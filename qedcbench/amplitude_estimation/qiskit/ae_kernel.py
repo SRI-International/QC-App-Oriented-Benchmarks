@@ -93,7 +93,12 @@ def AmplitudeEstimation(num_state_qubits, num_counting_qubits, a, psi_zero=None,
     global QC_
     if QC_ == None or num_qubits <= 5:
         if num_qubits < 9: QC_ = qc
-    return qc
+
+    # collapse the 3 sub-circuit levels used in this benchmark (for qiskit)
+    qc2 = qc.decompose().decompose().decompose()
+
+    # return a handle to the circuit
+    return qc2
 
 
 # Construct A operator that takes |0>_{n+1} to sqrt(1-a) |psi_0>|0> + sqrt(a) |psi_1>|1>

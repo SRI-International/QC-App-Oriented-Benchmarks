@@ -90,7 +90,11 @@ def MonteCarloSampling(target_dist, f, num_state_qubits, num_counting_qubits, ep
     if (R_ and F_) == None or num_state_qubits <= 3:
         if num_state_qubits < 5: R_ = R; F_ = F
 
-    return qc
+    # collapse the sub-circuit levels used in this benchmark (for qiskit)
+    qc2 = qc.decompose().decompose().decompose().decompose()
+
+    # return a handle to the circuit
+    return qc2
 
 ###############
 

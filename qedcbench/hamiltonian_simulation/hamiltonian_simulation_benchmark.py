@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 import qedclib
 from qedclib import get_kernel, is_leader, metrics
+from qedclib.backend_utils import resolve_exec_options
 
 benchmark_name = "Hamiltonian Simulation"
 
@@ -301,6 +302,10 @@ def run(**kwargs):
     """Create circuits, execute, and plot. Accepts any arg from
     get_circuits(), run_circuits(), or plot_results()."""
 
+    # Print the title once: with MPI only the leader prints after init()
+    qedclib.qcb_mpi.init()
+    print(f"{benchmark_name} Benchmark Program - {kwargs.get('api') or qedclib.get_api()}")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
     if kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
@@ -342,6 +347,7 @@ def get_args():
     parser.add_argument("--use_XX_YY_ZZ_gates", action="store_true", help="Use explicit XX, YY, ZZ gates")
     parser.add_argument("--max_batch_size", "-mbs", default=None, help="Max circuits per execution batch", type=int)
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--random_pauli_flag", "-ranp", action="store_true", help="random pauli flag")
     parser.add_argument("--init_state", "-init", default=None, help="initial state")
@@ -361,7 +367,7 @@ if __name__ == '__main__':
         method=args.method, random_pauli_flag=args.random_pauli_flag,
         use_XX_YY_ZZ_gates=args.use_XX_YY_ZZ_gates,
         init_state=args.init_state, backend_id=args.backend_id,
-        exec_options={"noise_model": None} if args.nonoise else {},
+        exec_options=resolve_exec_options(args),
         api=args.api, max_batch_size=args.max_batch_size,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
         parallel=args.parallel)

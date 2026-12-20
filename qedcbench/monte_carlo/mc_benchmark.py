@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 import qedclib
 from qedclib import get_kernel, is_leader, metrics
+from qedclib.backend_utils import resolve_exec_options
 
 # Add local _common to path for mc_utils
 sys.path.insert(0, str(Path(__file__).parent / "_common"))
@@ -41,6 +42,13 @@ MIN_STATE_QUBITS = 1
 MIN_QUBITS_M1 = 5
 MIN_STATE_QUBITS_M1 = 2
 MAX_QUBITS = 10
+
+
+def effective_num_state_qubits(method, num_state_qubits):
+    """Method 1 needs at least 2 state qubits; used both to create and to score the circuits."""
+    if method == 1 and num_state_qubits == MIN_STATE_QUBITS:
+        return MIN_STATE_QUBITS_M1
+    return num_state_qubits
 
 
 ############### Get Circuits
@@ -91,8 +99,7 @@ def get_circuits(
         if min_qubits < MIN_QUBITS_M1:
             min_qubits = MIN_QUBITS_M1
 
-    if (method == 1) and (num_state_qubits == MIN_STATE_QUBITS):
-        num_state_qubits = MIN_STATE_QUBITS_M1
+    num_state_qubits = effective_num_state_qubits(method, num_state_qubits)
 
     skip_qubits = max(1, skip_qubits)
 
@@ -130,10 +137,7 @@ def get_circuits(
                                            num_counting_qubits, epsilon, degree, method=method)
             metrics.store_metric(num_qubits, mu, 'create_time', time.time() - ts)
 
-            # collapse the sub-circuit levels used in this benchmark (for qiskit)
-            qc2 = qc.decompose().decompose().decompose().decompose()
-
-            all_qcs[str(num_qubits)][str(mu)] = qc2
+            all_qcs[str(num_qubits)][str(mu)] = qc
 
     return all_qcs, metrics.circuit_metrics
 
@@ -147,11 +151,12 @@ def analyze_and_print_result(qc, result, num_counting_qubits, mu, num_shots,
     f = functools.partial(f_of_X, num_state_qubits=num_state_qubits)
     if method == 1:
         exact = mc_utils.estimated_value(target_dist, f)
+        correct_dist = mc_utils.mc_bit_dist(num_counting_qubits, exact, c_star)
     elif method == 2:
         exact = 0.5
+        correct_dist = a_to_bitstring(exact, num_counting_qubits)
 
     counts = result.get_counts(qc)
-    correct_dist = a_to_bitstring(exact, num_counting_qubits)
     thermal_dist = metrics.uniform_dist(num_counting_qubits)
 
     if verbose:
@@ -221,6 +226,8 @@ def run_circuits(all_qcs,
     ex = qedclib.execute
     ex.verbose = verbose
 
+    num_state_qubits = effective_num_state_qubits(method, num_state_qubits)
+
     if context is None:
         context = f"{benchmark_name} ({method}) Benchmark"
 
@@ -283,6 +290,10 @@ def run(**kwargs):
     """Create circuits, execute, and plot. Accepts any arg from
     get_circuits(), run_circuits(), or plot_results()."""
 
+    # Print the title once: with MPI only the leader prints after init()
+    qedclib.qcb_mpi.init()
+    print(f"{benchmark_name} ({kwargs.get('method', 2)}) Benchmark Program - {kwargs.get('api') or qedclib.get_api()}")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
     if kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
@@ -322,6 +333,7 @@ def get_args():
     parser.add_argument("--num_state_qubits", "-nsq", default=1, help="Number of State Qubits", type=int)
     parser.add_argument("--max_batch_size", "-mbs", default=None, help="Max circuits per execution batch", type=int)
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--noplot", "-nop", action="store_true", help="Do not plot results")
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
@@ -338,7 +350,7 @@ if __name__ == '__main__':
         num_shots=args.num_shots, method=args.method,
         num_state_qubits=args.num_state_qubits,
         backend_id=args.backend_id,
-        exec_options={"noise_model": None} if args.nonoise else {},
+        exec_options=resolve_exec_options(args),
         api=args.api, max_batch_size=args.max_batch_size,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
         parallel=args.parallel)

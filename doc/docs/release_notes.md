@@ -3,6 +3,28 @@
 The **QED-C Application-Oriented Benchmarks** suite is continually evolving, with issues fixed and enhancements made to add features.
 This section presents a brief record of relevant changes made to each version that has been released. Latest version is at the top.
 
+## Version 2.1 Release Notes
+
+This version adds CUDA-Q implementations to more of the benchmarks.
+
+### Release 2.1.0 - 20 December 2026
+
+- **Deutsch-Jozsa on CUDA-Q** -- Deutsch-Jozsa now runs on CUDA-Q as well as Qiskit (`--api cudaq`, or `run(api="cudaq")`). Tested on CUDA-Q 0.13 and 0.16 up to 28 qubits. Qiskit results are unchanged.
+- **Grover's Search on CUDA-Q** -- Grover's Search now runs on CUDA-Q as well as Qiskit. Tested on CUDA-Q 0.13 and 0.16 from 2 to 20 qubits. The maximum is 20 qubits on CUDA-Q and stays at 8 on the other APIs, where the circuits grow much faster. CUDA-Q runs each multi-controlled gate as a single operation, so the circuit depth is much smaller than the transpiled depth on Qiskit. `--use_mcx_shim` has no effect on CUDA-Q.
+- **Amplitude Estimation on CUDA-Q** -- Amplitude Estimation now runs on CUDA-Q as well as Qiskit, with the same limit of 8 qubits. Tested on CUDA-Q 0.13 and 0.16 with 1 to 3 state qubits. Qiskit results are unchanged.
+- **Monte Carlo on CUDA-Q** -- Both methods of Monte Carlo Sampling now run on CUDA-Q as well as Qiskit, with the same limit of 10 qubits. Requires CUDA-Q 0.16 or later; on 0.13 it stops with a compiler error.
+- **Multiple GPUs** -- The four new CUDA-Q benchmarks were also tested on four GPUs, both with one circuit per GPU (`-pm`) and with all GPUs sharing each circuit; Grover's Search up to 20 qubits.
+- **Suite updates for CUDA-Q** -- The four new CUDA-Q benchmarks are in the `benchmarks-cudaq.ipynb` notebook (with noise, only Deutsch-Jozsa) and in the list of benchmarks that `run_all.py` can run on CUDA-Q. The default set that `run_all.py` runs is unchanged. Deutsch-Jozsa can now be run from `run_all.py` on Qiskit as well.
+- **CUDA-Q version** -- CUDA-Q 0.16 or later is now the recommended version; see the CUDA-Q setup guide.
+- **`--exec_options` restored** -- The `--exec_options` (`-e`) command-line option, left out of most benchmarks when they were restructured for 2.0, is back, and is now available in all benchmarks except Quantum Reinforcement Learning and QUOPS. It takes a JSON object, for example `-e '{"optimization_level": 0}'` on Qiskit or `-e '{"option": "fp64"}'` on CUDA-Q. It can be combined with `--nonoise`, which used to discard it, and it now works on Qiskit, where it used to fail. Invalid JSON stops the run with an error message.
+- **CUDA-Q execution options** -- `exec_options` now accepts target options such as `{"option": "fp64"}` in a dict as well as in a JSON string; in a dict they were ignored. `noise_model` now works in a JSON string too. With MPI, target options are still not used, as before.
+- **CUDA-Q warmup at target setup** -- The automatic warmup circuit now runs when `set_execution_target()` is first called, as on Qiskit, instead of in the first `execute_circuits()` call. It no longer counts in the batch time reported for parallel runs, and a seed set after the target gives the same results on the first run as on later ones. No warmup circuit is sent to remote devices. `execute.auto_warmup = False` still turns it off. Note that CUDA-Q also compiles each kernel the first time it runs; on CUDA-Q 0.16 this adds about 0.1 s to the first circuit of a benchmark, which the warmup does not remove.
+- **CUDA-Q gate counts** -- The two-qubit gate count on CUDA-Q now includes every controlled gate once, whatever its number of controls, as on Qiskit. Before, gates with more than one control and controlled-H gates were left out. The counts of the benchmarks that already ran on CUDA-Q are unchanged.
+- **Bug fix: Monte Carlo method 1** -- Method 1 failed with an `AttributeError` on NumPy 2, and its fidelities were wrong: the results were scored with the wrong number of state qubits (since 2.0), without the scaling that method 1 applies to the estimated value, and against a single expected value. Even without noise the results spread over the values nearest to the exact answer; they are now compared with that expected spread, so the fidelity is close to 1 on an ideal simulator. Method 2 is unchanged and stays the default, because its circuits are much shorter; the benchmark's README explains the choice.
+- **Bug fix: method 2 of MaxCut, Image Recognition and Hydrogen Lattice** -- Method 2, the optimizer loop, stopped with an error (since 2.0) when `--max_batch_size` was set, because the batched path only supports method 1. In MaxCut and Image Recognition the default value was enough to cause this, so method 2 could not be run from the command line. `--max_batch_size` now applies to method 1 only in these benchmarks. Method 1 is unchanged.
+- **Bug fix: benchmark name missing from the output** -- Most benchmarks no longer printed their name when a run started (since 2.0), so it was hard to tell runs apart. Each run prints its name again, once, also with MPI.
+- **Bug fix: CUDA-Q noise carried over to later runs** -- A noise model given in `exec_options` stayed in use for every later CUDA-Q run in the same Python session (since 2.0), so a notebook or a server could give noisy results without asking for noise. It now applies to that run only, as on Qiskit. A model set with `set_noise_model()` still stays in use until it is changed.
+
 ## Version 2.0 Release Notes 
 
 This version constitutes a major refactor of the entire benchmark repository. For the previous repository structure, use branch **master-260411-v1.2.2**.

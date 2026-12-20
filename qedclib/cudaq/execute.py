@@ -51,7 +51,7 @@ def request_cancel():
     global cancel_requested
     cancel_requested = True
 
-# Auto-warmup: execute a tiny circuit on first call to execute_circuits() to prime the JIT
+# Auto-warmup: execute a tiny circuit the first time an execution target is set to prime the JIT
 auto_warmup = True
 _warmup_done = False
 
@@ -326,6 +326,9 @@ def _execute_groups_parallel_mpi(circuit_groups, num_shots_list):
 #noise = 'DEFAULT'
 noise=None
 
+# While a noise model given in exec_options is in use: (that model, the setting before it)
+_noise_from_options = None
+
 # Initialize circuit execution module
 # Create array of batched circuits and a dict of active circuits 
 # Configure a handler for processing circuits on completion
@@ -448,35 +451,47 @@ def set_execution_target(backend_id=None, provider_backend=None,
     if provider_backend != None:
         backend = provider_backend
     
+    # exec_options can be a dict or a JSON string
+    if isinstance(exec_options, str):
+        try:
+            exec_options = json.loads(exec_options)
+            if not isinstance(exec_options, dict):
+                raise ValueError("`exec_options` must be a JSON object")
+        except ValueError:
+            print(f"    ... Invalid `exec_options`; using default options.")
+            exec_options = None
+
     # When hybrid mode (gpus_per_circuit > 1) is used, skip cudaq.set_target here.
     hybrid_mode = gpus_per_circuit is not None and gpus_per_circuit > 1
     if not hybrid_mode:
         backend_options = {"option" : "fp32"}
         if mpi.enabled():
             backend_options = {"option" : "mgpu,fp32"}
-        elif exec_options is not None and isinstance(exec_options, str):
-            try:
-                backend_options = json.loads(exec_options)
-                for key, value in backend_options.items():
-                    if not isinstance(key, str):
-                        raise ValueError("`exec_options` keys must be strings")
-                    if not isinstance(value, (str, int, float, bool)):
-                        raise ValueError("`exec_options` values must be str, int, float, or bool")
-            except:
-                print(f"    ... Invalid `exec_options`; using default options.")
+        elif exec_options is not None:
+            # Options such as {"option": "fp64"} go to cudaq.set_target(). Skip noise_model, handled
+            # below, and values set_target() can't take (such as the executors used with Qiskit).
+            for key, value in exec_options.items():
+                if key != "noise_model" and isinstance(value, (str, int, float, bool)):
+                    backend_options[key] = value
 
         cudaq.set_target(backend_id, **backend_options)
 
     # Handle noise_model in exec_options (same pattern as qiskit)
     # Values: None = no noise, "default" = built-in depolarization model, or a cudaq.NoiseModel object
-    global noise
+    # It applies until the next call, which goes back to the setting before it
+    global noise, _noise_from_options
+    if _noise_from_options is not None and noise is _noise_from_options[0]:
+        noise = _noise_from_options[1]
+    _noise_from_options = None
     if exec_options is not None and isinstance(exec_options, dict):
         if "noise_model" in exec_options:
+            noise_before = noise
             nm = exec_options["noise_model"]
             if nm == "default":
                 set_default_noise_model()
             else:
                 noise = nm
+            _noise_from_options = (noise, noise_before)
             if verbose:
                 print(f"  ... noise model set from exec_options: {noise}")
 
@@ -486,13 +501,46 @@ def set_execution_target(backend_id=None, provider_backend=None,
 
     print(f"... configure execution for target backend_id = {backend_id}")
 
+    # Warmup here so that CUDA-Q's startup cost is not included in execution timing and the
+    # warmup does not draw random numbers after the caller sets a seed. If set_execution_target()
+    # is not called, or in hybrid mode (GPUs are not pooled yet), the warmup happens on the
+    # first execute_circuits() call instead.
+    if not hybrid_mode:
+        _do_warmup()
+
+
+def _do_warmup():
+    """Run a tiny circuit to prime CUDA-Q (GPU and JIT compiler startup).
+    Only runs once -- subsequent calls are no-ops via the _warmup_done flag.
+    CUDA-Q still compiles each kernel the first time that kernel runs."""
+    global _warmup_done
+    if not auto_warmup or _warmup_done:
+        return
+    # don't submit a warmup job to a remote device
+    if cudaq.get_target().is_remote():
+        return
+    _warmup_done = True
+    try:
+        @cudaq.kernel
+        def _warmup_kernel():
+            q = cudaq.qubit()
+            h(q)
+            mz(q)
+        cudaq.sample(_warmup_kernel, shots_count=1)
+        if verbose:
+            print("... warmup circuit executed")
+    except Exception:
+        pass  # warmup is best-effort
+
+
 # CUDA-Q supports several different models of noise. In this default
 # case, we use the modeling of depolarization noise only. This
 # depolarization will result in the qubit state decaying into a mix
 # of the basis states, |0> and |1>, with a user provided probability.
 # DEVNOTE: there are no two qubit error settings here
 def set_default_noise_model():
-    global noise
+    global noise, _noise_from_options
+    _noise_from_options = None
     
     # We will begin by defining an empty noise model that we will add
     # our depolarization channel to.
@@ -526,7 +574,8 @@ def set_default_noise_model():
 # Configure execution to use the given noise model
 def set_noise_model(noise_model = None):
     
-    global noise
+    global noise, _noise_from_options
+    _noise_from_options = None
     noise = noise_model
     
     if verbose:
@@ -651,14 +700,12 @@ def get_circuit_metrics(qc, qc_size):
         
         total_gates = resources.count()
         
+        # Count every controlled gate once, whatever its number of controls, as the
+        # Qiskit version does (e.g. the multi-controlled gates in Grover's)
         two_qubit_gates = 0
-        two_qubit_gates += resources.count_controls('x', 1)
-        two_qubit_gates += resources.count_controls('y', 1)
-        two_qubit_gates += resources.count_controls('z', 1)
-        two_qubit_gates += resources.count_controls('r1', 1)
-        two_qubit_gates += resources.count_controls('rx', 1)
-        two_qubit_gates += resources.count_controls('ry', 1)
-        two_qubit_gates += resources.count_controls('rz', 1)
+        for gate in ('x', 'y', 'z', 'h', 's', 't', 'r1', 'rx', 'ry', 'rz', 'swap'):
+            for num_controls in range(1, max(qc_size, 2)):
+                two_qubit_gates += resources.count_controls(gate, num_controls)
         
         #print(f"... depth = {resources.count_depth()}") # doesn't exist yet
         #print(f"Total: {total_gates}, 2-qubit: {two_qubit_gates}")
@@ -1146,25 +1193,11 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
     if params is not None:
         circuits = _bind_params_to_cudaq_circuits(circuits[0], params)
 
-    global _warmup_done
-
     if verbose:
         print(f"... execute_circuits({len(circuits)}, {num_shots}, wait={wait}, gpus_per_circuit={gpus_per_circuit})")
 
-    # Auto-warmup: run a tiny circuit to prime the JIT compiler on first execution
-    if auto_warmup and not _warmup_done:
-        _warmup_done = True
-        try:
-            @cudaq.kernel
-            def _warmup_kernel():
-                q = cudaq.qubit()
-                h(q)
-                mz(q)
-            cudaq.sample(_warmup_kernel, shots_count=1)
-            if verbose:
-                print("... warmup circuit executed")
-        except Exception:
-            pass  # warmup is best-effort
+    # Warmup if not already done in set_execution_target()
+    _do_warmup()
 
     # Reset timing decomposition
     global last_transpile_time, last_exec_time, last_elapsed_time

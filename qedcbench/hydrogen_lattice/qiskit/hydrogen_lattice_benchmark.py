@@ -1730,18 +1730,19 @@ def run(**kwargs):
     """Create circuits, execute, and plot. Accepts any arg from
     get_circuits(), run_circuits(), plot_results_fn(), or run_method2()."""
 
+    method = kwargs.get('method', 2)
+
+    print(f"{benchmark_name} ({method}) Benchmark Program - Qiskit")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
-    if kwargs.get('max_batch_size') is not None:
+    # (method 1 only: the other methods run one circuit at a time in run_method2)
+    if kwargs.get('method', 2) == 1 and kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
         return batched_run(get_circuits, run_circuits, plot_results_fn, **kwargs)
 
     # Partition incoming arguments to the function that accepts them
     def _for(func):
         return {k: kwargs[k] for k in kwargs if k in inspect.signature(func).parameters}
-
-    method = kwargs.get('method', 2)
-
-    print(f"{benchmark_name} ({method}) Benchmark Program - Qiskit")
 
     if method == 1:
         metrics.init_metrics()

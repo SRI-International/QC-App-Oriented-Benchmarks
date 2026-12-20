@@ -2,6 +2,8 @@
 
 The Quantum Monte Carlo Sampling Algorithm presented here is an application of the [Quantum Amplitude Estimation](../amplitude_estimation) routine we implemented as benchmark. We notice that this quantum algorithm performs quadratically better than any known classical algorithm. We follow the process outlined in [[1]](#references).
 
+On CUDA-Q, this benchmark requires version 0.16 or later.
+
 ## Problem outline
 
 This algorithm aims to estimate the expected value of some function of a random variable <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}E[f(X)]"> given quantum oracle access to the probability distribution of the variable <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\,p(X)"> and the function of interest <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\,f(\cdot)">. For a distribution <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\,p(X)"> which is potentially not analytically known or otherwise difficult to calculate directly, it might not be feasible to get an exact result for the expectation value of the function applied to the distribution. Both the classical and quantum versions of the algorithm utilize methods to approximate this expectation value by utilizing calls to the distribution.
@@ -91,6 +93,8 @@ To generate our amplitude amplification operator <img align=center src="https://
 
 - **Method 1** implements circuits for <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{R}"> and <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{F}"> which allows arbitrary distributions and functions. This generally results in much deeper circuits. Our default choices for <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{R}"> and <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{F}"> are a truncated Gaussian distribution with variable mean and the function <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}f(x)=x^2">.
 - **Method 2** implements circuits for <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{R}"> and <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{F}"> which are extremely simple distributions and functions. This allows the algorithm to run with much less deep circuits. For <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{R}">, we use a uniform distribution, and for <img align=center src="https://latex.codecogs.com/svg.latex?\small\pagecolor{white}\mathcal{F}">, we use a function similar to the balanced oracle used in the [Deutsch-Jozsa algorithm](../deutsch_jozsa/).
+
+Method 2 is used as the default, and method 1 is provided as an alternative (`--method 1`, or `run(method=1)`). On an ideal simulator both return a fidelity close to 1. The circuits of method 1 are much deeper, however: at 8 qubits they have about six times as many two-qubit gates as those of method 2. With gate errors, as on quantum hardware, method 1 therefore gives a much lower fidelity, and it takes longer to run.
 
 ### Implementing R (method 1)
 

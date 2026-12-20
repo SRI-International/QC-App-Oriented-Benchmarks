@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
 
 import qedclib
 from qedclib import get_kernel, is_leader, metrics
+from qedclib.backend_utils import resolve_exec_options
 
 benchmark_name = "Grovers Search"
 
@@ -26,6 +27,10 @@ verbose = False
 
 # Circuit size grows significantly with num_qubits (due to mcx gate)
 MAX_QUBITS = 8
+
+# CUDA-Q runs the mcx gate as a single operation, so its circuits stay small; the limit here
+# is the fidelity calculation, which covers all 2**num_qubits outcomes
+MAX_QUBITS_CUDAQ = 20
 
 
 ############### Get Circuits
@@ -42,7 +47,7 @@ def get_circuits(
 
     Standard args (common to all benchmarks):
         min_qubits: smallest circuit width (default 2)
-        max_qubits: largest circuit width (default 6, clamped to 8)
+        max_qubits: largest circuit width (default 6, clamped to 8, or 20 for cudaq)
         skip_qubits: increment between widths (default 1)
         max_circuits: max circuits per qubit group (default 3)
 
@@ -56,9 +61,10 @@ def get_circuits(
     # Load the API-specific circuit kernel for this benchmark (e.g. qiskit or cudaq)
     kernel = get_kernel("grovers_kernel", api=api)
 
-    if max_qubits > MAX_QUBITS:
-        print(f"INFO: {benchmark_name} benchmark is limited to a maximum of {MAX_QUBITS} qubits.")
-        max_qubits = MAX_QUBITS
+    qubit_limit = MAX_QUBITS_CUDAQ if (api or qedclib.get_api()) == "cudaq" else MAX_QUBITS
+    if max_qubits > qubit_limit:
+        print(f"INFO: {benchmark_name} benchmark is limited to a maximum of {qubit_limit} qubits.")
+        max_qubits = qubit_limit
 
     max_qubits = max(2, max_qubits)
     min_qubits = min(max(2, min_qubits), max_qubits)
@@ -209,6 +215,10 @@ def run(**kwargs):
     """Create circuits, execute, and plot. Accepts any arg from
     get_circuits(), run_circuits(), or plot_results()."""
 
+    # Print the title once: with MPI only the leader prints after init()
+    qedclib.qcb_mpi.init()
+    print(f"{benchmark_name} Benchmark Program - {kwargs.get('api') or qedclib.get_api()}")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
     if kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
@@ -247,6 +257,7 @@ def get_args():
     parser.add_argument("--use_mcx_shim", action="store_true", help="Use MCX Shim")
     parser.add_argument("--max_batch_size", "-mbs", default=None, help="Max circuits per execution batch", type=int)
     parser.add_argument("--nonoise", "-non", action="store_true", help="Use Noiseless Simulator")
+    parser.add_argument("--exec_options", "-e", default=None, help="Additional execution options to be passed to the backend", type=str)
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose")
     parser.add_argument("--noplot", "-nop", action="store_true", help="Do not plot results")
     parser.add_argument("--nodraw", "-nod", action="store_true", help="Do not draw circuit diagram")
@@ -262,7 +273,7 @@ if __name__ == '__main__':
         skip_qubits=args.skip_qubits, max_circuits=args.max_circuits,
         num_shots=args.num_shots, use_mcx_shim=args.use_mcx_shim,
         backend_id=args.backend_id,
-        exec_options={"noise_model": None} if args.nonoise else {},
+        exec_options=resolve_exec_options(args),
         api=args.api, max_batch_size=args.max_batch_size,
         draw_circuits=not args.nodraw, plot_results=not args.noplot,
         parallel=args.parallel)
