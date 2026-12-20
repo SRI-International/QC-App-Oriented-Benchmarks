@@ -3,7 +3,8 @@
 # Usage: ./build_pypi_qedcbench.sh          (build only)
 #        ./build_pypi_qedcbench.sh upload   (build and upload)
 #
-# Builds directly from the top-level pyproject.toml (no swap needed).
+# Builds from the release tag, not from this folder, so untracked files and
+# uncommitted changes are never packed.
 
 # Navigate to repo root (two levels up from qedclib/_dev/)
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -14,8 +15,19 @@ echo "=== Building qedcbench package ==="
 # Clean previous builds
 rm -rf dist/ build/ qedcbench.egg-info/
 
-# Build
-python -m build --no-isolation
+# Copy the release tag (version from pyproject.toml) to a temporary folder
+VERSION=$(sed -n 's/^version = "\(.*\)".*/\1/p' pyproject.toml)
+REPO="$PWD"
+SRC="$(mktemp -d)"
+trap 'rm -rf "$SRC"' EXIT
+if ! (git archive -o "$SRC/src.tar" "v$VERSION" -- . ':!doc' && cd "$SRC" && tar -xf src.tar); then
+    echo ""
+    echo "=== Could not copy tag v$VERSION - commit and tag the release first, see RELEASE.md step 4 ==="
+    exit 1
+fi
+
+# Build there; the packages go to dist/ in the repo
+(cd "$SRC" && python -m build --no-isolation --outdir "$REPO/dist")
 
 echo ""
 echo "=== Build complete ==="

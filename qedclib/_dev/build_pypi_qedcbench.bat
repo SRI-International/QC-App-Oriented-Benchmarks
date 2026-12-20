@@ -3,7 +3,8 @@ REM Build and publish qedcbench (full package: qedclib + qedcbench) to PyPI
 REM Usage: build_pypi_qedcbench.bat          (build only)
 REM        build_pypi_qedcbench.bat upload   (build and upload)
 REM
-REM Builds directly from the top-level pyproject.toml (no swap needed).
+REM Builds from the release tag, not from this folder, so untracked files and
+REM uncommitted changes are never packed.
 
 REM Navigate to repo root (two levels up from qedclib/_dev/)
 pushd "%~dp0..\.."
@@ -15,9 +16,26 @@ if exist dist rmdir /s /q dist
 if exist build rmdir /s /q build
 if exist qedcbench.egg-info rmdir /s /q qedcbench.egg-info
 
-REM Build
-python -m build --no-isolation
+REM Copy the release tag (version from pyproject.toml) to a temporary folder
+for /f "tokens=2 delims== " %%v in ('findstr /b /c:"version = " pyproject.toml') do set VERSION=%%~v
+set REPO=%CD%
+for /f "delims=" %%d in ('python -c "import tempfile; print(tempfile.mkdtemp())"') do set SRC=%%d
+pushd "%SRC%"
+git -C "%REPO%" archive -o "%SRC%\src.tar" v%VERSION% -- . ":!doc" && tar -xf src.tar
+if errorlevel 1 (
+    echo.
+    echo === Could not copy tag v%VERSION% - commit and tag the release first, see RELEASE.md step 4 ===
+    popd
+    rmdir /s /q "%SRC%"
+    popd
+    exit /b 1
+)
+
+REM Build there; the packages go to dist\ in the repo
+python -m build --no-isolation --outdir "%REPO%\dist"
 set BUILD_RC=%errorlevel%
+popd
+rmdir /s /q "%SRC%"
 
 if %BUILD_RC% neq 0 (
     echo.

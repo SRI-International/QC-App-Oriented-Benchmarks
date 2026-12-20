@@ -69,9 +69,13 @@ git push --tags
 
 Two packages are published separately. Both scripts auto-navigate to the repo root.
 
+The scripts build from the release tag `vX.Y.Z` (the version in the pyproject file), in a temporary folder, and put the
+packages in `dist/`. Untracked files and uncommitted changes in your folder are never packed. They stop if the tag
+doesn't exist, so do step 4 first.
+
 ### qedclib (standalone execution engine)
 
-Uses the swap trick: temporarily replaces `pyproject.toml` with `pyproject-qedclib.toml`, builds, then restores.
+Uses `pyproject-qedclib.toml` in place of `pyproject.toml`, in the temporary folder only.
 
 ```bash
 qedclib\_dev\build_pypi.bat              # Windows (build only)
@@ -84,7 +88,6 @@ Verify before uploading:
 
 - [ ] `dist/` contains `qedclib-X.Y.Z-py3-none-any.whl` and `qedclib-X.Y.Z.tar.gz`
 - [ ] Package name is `qedclib` (not `qedcbench`)
-- [ ] `pyproject.toml` was restored to `qedcbench` after build
 - [ ] Version in the filename matches what you bumped
 
 Quick metadata check:
@@ -95,7 +98,7 @@ python -c "import zipfile; z=zipfile.ZipFile('dist/qedclib-X.Y.Z-py3-none-any.wh
 
 ### qedcbench (full suite: qedclib + qedcbench + benchmarks)
 
-Builds directly from the top-level `pyproject.toml` — no swap needed.
+Uses the top-level `pyproject.toml`.
 
 ```bash
 qedclib\_dev\build_pypi_qedcbench.bat              # Windows (build only)
@@ -129,6 +132,6 @@ python -c "import qedclib; print(qedclib.__version__)"
 
 - **Versioning:** Use semantic versioning. Patch (X.Y.Z+1) for bug fixes and small additions. Minor (X.Y+1.0) for new features. Major (X+1.0.0) for breaking changes.
 - **Two PyPI packages:** `qedclib` (standalone engine) and `qedcbench` (full suite including qedclib). Each has its own build script. Version numbers should stay in sync.
-- **Two pyproject files for qedclib:** `qedclib/pyproject.toml` is the source of truth. `pyproject-qedclib.toml` is a copy at the repo root needed because `python -m build` must run from the top level to find the `qedclib/` package directory. The build script swaps it in temporarily.
+- **Two pyproject files for qedclib:** `qedclib/pyproject.toml` is the source of truth. `pyproject-qedclib.toml` is a copy at the repo root needed because `python -m build` must run from the top level to find the `qedclib/` package directory. The build script uses it in its temporary folder.
 - **Build order:** Build qedclib first, verify, then build qedcbench. If either fails, don't upload the other.
 - **TestPyPI:** To test before a real publish: `twine upload --repository testpypi dist/*`
