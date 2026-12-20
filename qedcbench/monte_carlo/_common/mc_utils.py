@@ -193,6 +193,29 @@ def mc_dist(num_counting_qubits, exact, c_star, method):
     return dist
 
 
+def mc_bit_dist(num_counting_qubits, exact, c_star):
+    """
+    Same probabilities as mc_dist for method 1, but for the bitstrings of the counting qubits
+
+    The exact value gives the phases phi and 1 - phi with equal probability. Each usually falls
+    between two bitstrings, so even without noise the results spread over the nearest ones.
+    """
+    unshifted_exact = ((exact - 0.5)*c_star) + 0.5
+    phi = np.arcsin(np.sqrt(unshifted_exact))/np.pi
+
+    n = 2**num_counting_qubits
+    dist = {}
+    for b in range(n):
+        prob = 0
+        for phase in (phi, 1 - phi):
+            # Eq. (5.25) in Nielsen and Chuang, written with sines; 1 if the phase is exactly b/n
+            delta = np.pi*(phase - b/n)
+            prob += 0.5 if abs(delta) < 1e-9 else 0.5*(np.sin(n*delta)/(n*np.sin(delta)))**2
+        dist[format(b, "0"+str(num_counting_qubits)+"b")] = prob
+
+    return dist
+
+
 def value_and_max_prob_from_dist(dist):
     """
     Returns the max probability and value from a distribution:
