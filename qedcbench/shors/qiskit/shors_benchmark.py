@@ -547,6 +547,8 @@ def run(**kwargs):
     """Create circuits, execute, and plot. Accepts any arg from
     get_circuits(), run_circuits(), or plot_results()."""
 
+    print(f"{benchmark_name} ({kwargs.get('method', 1)}) Benchmark Program - Qiskit")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
     if kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
