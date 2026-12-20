@@ -7,7 +7,7 @@ This section presents a brief record of relevant changes made to each version th
 
 This version adds CUDA-Q implementations to more of the benchmarks.
 
-### Release 2.1.0 - 17 December 2026
+### Release 2.1.0 - 20 December 2026
 
 - **Deutsch-Jozsa on CUDA-Q** -- Deutsch-Jozsa now runs on CUDA-Q as well as Qiskit (`--api cudaq`, or `run(api="cudaq")`). Tested on CUDA-Q 0.13 and 0.16 up to 28 qubits. Qiskit results are unchanged.
 - **Grover's Search on CUDA-Q** -- Grover's Search now runs on CUDA-Q as well as Qiskit. Tested on CUDA-Q 0.13 and 0.16 from 2 to 20 qubits. The maximum is 20 qubits on CUDA-Q and stays at 8 on the other APIs, where the circuits grow much faster. CUDA-Q runs each multi-controlled gate as a single operation, so the circuit depth is much smaller than the transpiled depth on Qiskit. `--use_mcx_shim` has no effect on CUDA-Q. Not yet tested on multiple GPUs.
