@@ -234,6 +234,10 @@ def run(**kwargs):
     """Create circuits, execute, and plot. Accepts any arg from
     get_circuits(), run_circuits(), or plot_results()."""
 
+    # Print the title once: with MPI only the leader prints after init()
+    qedclib.qcb_mpi.init()
+    print(f"{benchmark_name} Benchmark Program - {kwargs.get('api') or qedclib.get_api()}")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
     if kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run

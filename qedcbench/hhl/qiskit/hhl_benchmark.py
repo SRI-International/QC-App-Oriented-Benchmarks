@@ -845,6 +845,8 @@ def run(**kwargs):
     max_input_qubits, min_clock_qubits, max_clock_qubits instead
     of min_qubits/max_qubits."""
 
+    print(f"{benchmark_name} Benchmark Program - Qiskit")
+
     # If max_batch_size set, use batched create-execute loop to limit memory
     if kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
@@ -853,8 +855,6 @@ def run(**kwargs):
     # Partition incoming arguments to the function that accepts them
     def _for(func):
         return {k: kwargs[k] for k in kwargs if k in inspect.signature(func).parameters}
-
-    print(f"{benchmark_name} Benchmark Program - Qiskit")
 
     # Step 1: Create the benchmark circuits
     metrics.init_metrics()
