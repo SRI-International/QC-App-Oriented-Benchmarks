@@ -186,6 +186,25 @@ def configure_backend(backend_id, run_args):
         run_args["provider_backend"] = provider.get_backend()
         return
 
+    # Ojanvu backends: "ojanvu" or "ojanvu_planck2" for Ojanvu Planck 2 (Hybrid Quantum-Classical System)
+    if backend_id.startswith("ojanvu"):
+        from qedclib.executors import ojanvu_executor
+
+        target = "planck2" if backend_id in ("ojanvu", "ojanvu_planck2") else backend_id.removeprefix("ojanvu_")
+        api_key = os.environ.get("OJANVU_API_KEY")
+        api_url = os.environ.get("OJANVU_API_URL")
+        run_args["backend_id"] = f"ojanvu_{target}"
+        run_args["provider_backend"] = ojanvu_executor.get_backend(
+            device=target, api_key=api_key, api_url=api_url
+        )
+        exec_opts = {"executor": ojanvu_executor.run, "device": target}
+        if api_key:
+            exec_opts["api_key"] = api_key
+        if api_url:
+            exec_opts["api_url"] = api_url
+        run_args["exec_options"] = exec_opts
+        return
+
     # Local simulators: no special setup needed
 
 
