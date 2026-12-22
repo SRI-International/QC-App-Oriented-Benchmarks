@@ -1139,6 +1139,8 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
         pseudo_job = Job()
         counts_array = []
         per_circuit_times = []
+        per_circuit_modes = []
+        per_circuit_job_ids = []
         for qc in circuits:
             ts_circ = time.time()
             result = executor(qc, backend_name, backend, shots=num_shots, **opts)
@@ -1147,8 +1149,14 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
                 counts_array.append(result.get_counts())
             else:
                 counts_array.append(result)
+            per_circuit_modes.append(getattr(result, 'execution_mode', None))
+            per_circuit_job_ids.append(getattr(result, 'job_id', None))
         exec_result = ExecutionResult(counts_array)
         exec_result._per_circuit_times = per_circuit_times
+        if any(m is not None for m in per_circuit_modes):
+            exec_result._execution_modes = per_circuit_modes
+        if any(jid is not None for jid in per_circuit_job_ids):
+            exec_result._job_ids = per_circuit_job_ids
         return (pseudo_job.job_id(), exec_result)
 
     ##########
@@ -1473,9 +1481,20 @@ def process_circuit_results(circuits_info, results, job_id=None, elapsed_time=No
             metrics.store_metric(ci["group"], ci["circuit"], 'exec_time',
                                  batch_exec_time / num_in_batch)
 
-        # Store job_id for tracking/retrieval
-        if job_id is not None:
-            metrics.store_metric(ci["group"], ci["circuit"], 'job_id', job_id)
+        # Store job_id for tracking/retrieval (prefer per-circuit job_id if executor provided one)
+        per_job_ids = getattr(results, '_job_ids', None)
+        circuit_job_id = (
+            per_job_ids[idx]
+            if per_job_ids and idx < len(per_job_ids) and per_job_ids[idx] is not None
+            else job_id
+        )
+        if circuit_job_id is not None:
+            metrics.store_metric(ci["group"], ci["circuit"], 'job_id', circuit_job_id)
+
+        # Store per-circuit execution_mode if provided (e.g., hybrid quantum-classical backends)
+        exec_modes = getattr(results, '_execution_modes', None)
+        if exec_modes and idx < len(exec_modes) and exec_modes[idx] is not None:
+            metrics.store_metric(ci["group"], ci["circuit"], 'execution_mode', exec_modes[idx])
 
         # Validate shot count matches request
         actual_shots = sum(counts.values()) if counts else 0
