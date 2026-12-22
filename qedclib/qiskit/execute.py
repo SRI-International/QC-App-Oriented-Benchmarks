@@ -1134,23 +1134,41 @@ def execute_circuits(circuits, num_shots=100, wait=True, gpus_per_circuit=None, 
     backend_name = get_backend_name(backend) if backend else "unknown"
 
     ##########
-    # Executor path — custom execution callback, per-circuit
+    # Executor path — custom execution callback (supports batch_executor when available)
     if executor:
         pseudo_job = Job()
         counts_array = []
         per_circuit_times = []
         per_circuit_modes = []
         per_circuit_job_ids = []
-        for qc in circuits:
-            ts_circ = time.time()
-            result = executor(qc, backend_name, backend, shots=num_shots, **opts)
-            per_circuit_times.append(time.time() - ts_circ)
-            if hasattr(result, 'get_counts'):
-                counts_array.append(result.get_counts())
-            else:
-                counts_array.append(result)
-            per_circuit_modes.append(getattr(result, 'execution_mode', None))
-            per_circuit_job_ids.append(getattr(result, 'job_id', None))
+        batch_executor = getattr(executor, "__self__", None)
+        run_batch_fn = None
+        if len(circuits) > 1:
+            import sys as _sys
+            mod = _sys.modules.get(getattr(executor, "__module__", ""))
+            if mod is not None and hasattr(mod, "run_batch"):
+                run_batch_fn = getattr(mod, "run_batch")
+        if run_batch_fn is not None:
+            ts_batch = time.time()
+            batch_results = run_batch_fn(circuits, backend_name, backend, shots=num_shots, **opts)
+            batch_wall = time.time() - ts_batch
+            per_default = batch_wall / max(1, len(circuits))
+            for result in batch_results:
+                per_circuit_times.append(getattr(result, 'exec_time', None) or per_default)
+                counts_array.append(result.get_counts() if hasattr(result, 'get_counts') else result)
+                per_circuit_modes.append(getattr(result, 'execution_mode', None))
+                per_circuit_job_ids.append(getattr(result, 'job_id', None))
+        else:
+            for qc in circuits:
+                ts_circ = time.time()
+                result = executor(qc, backend_name, backend, shots=num_shots, **opts)
+                per_circuit_times.append(time.time() - ts_circ)
+                if hasattr(result, 'get_counts'):
+                    counts_array.append(result.get_counts())
+                else:
+                    counts_array.append(result)
+                per_circuit_modes.append(getattr(result, 'execution_mode', None))
+                per_circuit_job_ids.append(getattr(result, 'job_id', None))
         exec_result = ExecutionResult(counts_array)
         exec_result._per_circuit_times = per_circuit_times
         if any(m is not None for m in per_circuit_modes):

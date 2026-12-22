@@ -205,3 +205,79 @@ def run(
         )
 
     return result
+
+
+def run_batch(
+    circuits,
+    backend_name,
+    backend,
+    shots=100,
+    device="planck2",
+    api_key=None,
+    api_url=None,
+    timeout_sec=300.0,
+):
+    """Execute a batch of QED-C circuits on Ojanvu Planck 2 using 336Q parallel batch packing.
+
+    Submits up to 100 circuits per POST /v1/jobs/batch call (pack=True, sync=True) so
+    compatible NATIVE_OPTICAL, NATIVE_CLIFFORD, and HYBRID_CIRCUIT_CUT circuits pack
+    side-by-side onto Planck 2's 336-qubit optical register in shared hardware jobs.
+    """
+    import json
+    import urllib.request
+
+    resolved_api_key = (
+        api_key
+        or getattr(backend, "api_key", None)
+        or os.environ.get("OJANVU_API_KEY")
+    )
+    resolved_api_url = (
+        api_url
+        or getattr(backend, "api_url", None)
+        or os.environ.get("OJANVU_API_URL")
+        or "https://api.ojanvu.com"
+    ).rstrip("/")
+
+    all_results = []
+    chunk_size = 100
+    for start in range(0, len(circuits), chunk_size):
+        chunk = circuits[start : start + chunk_size]
+        payload = {
+            "jobs": [
+                {
+                    "circuit": qasm2_dumps(qc),
+                    "shots": int(shots),
+                    "name": getattr(qc, "name", f"QEDC-{start + i}"),
+                }
+                for i, qc in enumerate(chunk)
+            ],
+            "sync": True,
+            "pack": True,
+            "allow_fallback": True,
+        }
+        req = urllib.request.Request(
+            f"{resolved_api_url}/v1/jobs/batch",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {resolved_api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "QEDC-Ojanvu-Executor/2.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        batch_items = data.get("results") or []
+        for qc, item in zip(chunk, batch_items):
+            raw_counts = (item or {}).get("counts") or {}
+            counts = _trim_counts_to_clbits(raw_counts, qc.num_clbits)
+            all_results.append(
+                OjanvuResult(
+                    counts=counts,
+                    exec_time=float((item or {}).get("execution_time") or 0.0),
+                    job_id=(item or {}).get("job_id"),
+                    execution_mode=(item or {}).get("execution_mode"),
+                )
+            )
+    return all_results
