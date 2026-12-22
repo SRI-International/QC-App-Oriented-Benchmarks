@@ -7,7 +7,7 @@ This section presents a brief record of relevant changes made to each version th
 
 This version adds CUDA-Q implementations to more of the benchmarks.
 
-### Release 2.1.1 - in development
+### Release 2.1.1 - 22 December 2026
 
 - **QFT methods 2 and 3 on CUDA-Q** -- Methods 2 and 3 of the Quantum Fourier Transform benchmark now run on CUDA-Q. Before, CUDA-Q ran only a measurement for these methods: method 2 always scored 0, and method 3 could report a perfect score for a circuit that did nothing. Tested against the exact expected results for every input from 2 to 6 qubits. `--use_midcircuit_measurement` (`-mid`) is still ignored on CUDA-Q.
 - **Bug fix: QFT method 3** -- Method 3 stopped with an `IndexError` on Qiskit (since 2.0), because it was given input values out of range. The input is the number of qubits put in superposition, now chosen from 1 to the number of qubits.

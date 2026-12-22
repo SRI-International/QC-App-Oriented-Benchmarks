@@ -377,6 +377,17 @@ benchmark.run(**app_args, **exec_options)
 python bv_benchmark.py --exec_options '{&quot;optimization_level&quot;: 0}'
 python bv_benchmark.py --api cudaq --exec_options '{&quot;option&quot;: &quot;fp64&quot;}'
 </code></pre>
+<h3 id="custom-executors">Custom Executors</h3>
+<p>An executor is a function that runs a circuit in place of the normal Qiskit execution path. It lets the benchmarks run on a service that has its own client library rather than a Qiskit backend. Pass it in <code>exec_options</code> under the key <code>"executor"</code>:</p>
+<pre><code class="language-python">exec_options = {&quot;executor&quot;: my_executor.run, &quot;device&quot;: &quot;cpu&quot;}
+</code></pre>
+<p>The benchmark calls it once for each circuit, as <code>run(qc, backend_name, backend, shots=num_shots, **options)</code>, where <code>options</code> are the remaining entries of <code>exec_options</code> (here <code>device</code>). The circuit is passed as the benchmark built it, without transpiling. The function returns the counts, either as a dict or as an object with a <code>get_counts()</code> method. Execution time is measured around each call.</p>
+<p>Two executors are included in <code>qedclib/executors/</code>:</p>
+<ul>
+<li><strong>BlueQubit</strong> (<code>bluequbit_executor.py</code>): runs on BlueQubit's simulators. An example is in <code>benchmarks-qiskit.ipynb</code>, commented out.</li>
+<li><strong>Ojanvu</strong> (<code>ojanvu_executor.py</code>): runs on the Ojanvu Planck 2 system. It needs the <code>ojanvu</code> package and an Ojanvu API key in the environment variable <code>OJANVU_API_KEY</code>. Use <code>-b ojanvu</code> with <code>run_all.py</code>, for example <code>python -m qedcbench.run_all -b ojanvu --benchmarks bernstein_vazirani -min 3 -max 4 -c 1 -s 100</code>, or the notebook <code>benchmarks-qiskit-modularized-Ojanvu.ipynb</code>.</li>
+</ul>
+<p>To add your own, copy one of these files and change the call to your service.</p>
 <h3 id="running-on-hardware">Running on Hardware</h3>
 <p>By default, benchmarks run on local simulators. To run on real hardware:</p>
 <ol>
