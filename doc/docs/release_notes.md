@@ -7,6 +7,16 @@ This section presents a brief record of relevant changes made to each version th
 
 This version adds CUDA-Q implementations to more of the benchmarks.
 
+### Release 2.1.1 - 22 December 2026
+
+- **QFT methods 2 and 3 on CUDA-Q** -- Methods 2 and 3 of the Quantum Fourier Transform benchmark now run on CUDA-Q. Before, CUDA-Q ran only a measurement for these methods: method 2 always scored 0, and method 3 could report a perfect score for a circuit that did nothing. Tested against the exact expected results for every input from 2 to 6 qubits. `--use_midcircuit_measurement` (`-mid`) is still ignored on CUDA-Q.
+- **Bug fix: QFT method 3** -- Method 3 stopped with an `IndexError` on Qiskit (since 2.0), because it was given input values out of range. The input is the number of qubits put in superposition, now chosen from 1 to the number of qubits.
+- **QFT method 3 scoring** -- Method 3 is now scored against all the bitstrings a perfect machine returns, not only those that were measured. Before, a result that kept returning the same right bitstring scored 1.0, and a random result could score well above 0 with few shots. With few shots even a perfect machine misses some of the bitstrings at larger sizes, so use 1,000 shots or more for this method. Methods 1 and 2 are unchanged.
+- **Bug fix: HHL fidelity from 3 input qubits** -- HHL scored many circuits against the wrong problem when they had 3 or more input qubits (8 or more qubits in all), because the problem was read back wrongly from the circuit's identifier (since July 2023). Without noise, fidelities at 10 to 13 qubits were about 0.01 to 0.6 instead of 1.0. Circuits with up to 2 input qubits were not affected, and the circuits themselves were always correct.
+- **Bug fix: Quantum Reinforcement Learning** -- The benchmark did not start (since 2.0), because it still looked for modules in the old `_common` folder. Methods 1 and 3 now run, and method 2 finds its helper modules again; method 2 still requires `gymnasium` (`pip install gymnasium`). It runs on Qiskit only; the CUDA-Q version is not finished.
+- **Bug fix: noise with `-pm` on the Qiskit simulator** -- With parallel execution (`-pm`), the simulator ignored a noise model given in `exec_options`: `--nonoise` still gave noisy results, and a model passed in `exec_options` was not used. The simulator now uses the same noise settings with and without `-pm`. Hardware backends are not affected: what is sent to a device is unchanged.
+- **Ojanvu executor** -- An executor for the Ojanvu Planck 2 system has been added, alongside the existing BlueQubit executor, as another example of running the benchmarks through a custom executor. Run it with `run_all.py -b ojanvu` or the notebook `benchmarks-qiskit-modularized-Ojanvu.ipynb`; it needs the `ojanvu` package and an Ojanvu API key in `OJANVU_API_KEY`. See [Custom Executors](user_guide.md#custom-executors).
+
 ### Release 2.1.0 - 20 December 2026
 
 - **Deutsch-Jozsa on CUDA-Q** -- Deutsch-Jozsa now runs on CUDA-Q as well as Qiskit (`--api cudaq`, or `run(api="cudaq")`). Tested on CUDA-Q 0.13 and 0.16 up to 28 qubits. Qiskit results are unchanged.

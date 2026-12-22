@@ -4,7 +4,9 @@ REM Usage: build_pypi.bat          (build only)
 REM        build_pypi.bat upload   (build and upload)
 REM
 REM Can run from anywhere — auto-navigates to repo root.
-REM Temporarily swaps pyproject.toml to build qedclib only.
+REM Builds from the release tag, not from this folder, so untracked files and
+REM uncommitted changes are never packed.
+REM Uses pyproject-qedclib.toml to build qedclib only.
 
 REM Navigate to repo root (two levels up from qedclib/_dev/)
 pushd "%~dp0..\.."
@@ -16,17 +18,27 @@ if exist dist rmdir /s /q dist
 if exist build rmdir /s /q build
 if exist qedclib.egg-info rmdir /s /q qedclib.egg-info
 
-REM Swap in qedclib config (save main)
-copy pyproject.toml pyproject-main-save.toml >nul
-copy pyproject-qedclib.toml pyproject.toml >nul
+REM Copy the release tag (version from pyproject-qedclib.toml) to a temporary folder
+for /f "tokens=2 delims== " %%v in ('findstr /b /c:"version = " pyproject-qedclib.toml') do set VERSION=%%~v
+set REPO=%CD%
+for /f "delims=" %%d in ('python -c "import tempfile; print(tempfile.mkdtemp())"') do set SRC=%%d
+pushd "%SRC%"
+git -C "%REPO%" archive -o "%SRC%\src.tar" v%VERSION% -- . ":!doc" && tar -xf src.tar
+if errorlevel 1 (
+    echo.
+    echo === Could not copy tag v%VERSION% - commit and tag the release first, see RELEASE.md step 4 ===
+    popd
+    rmdir /s /q "%SRC%"
+    popd
+    exit /b 1
+)
+copy /y "%REPO%\pyproject-qedclib.toml" pyproject.toml >nul
 
-REM Build
-python -m build --no-isolation
+REM Build there; the packages go to dist\ in the repo
+python -m build --no-isolation --outdir "%REPO%\dist"
 set BUILD_RC=%errorlevel%
-
-REM Restore main pyproject.toml (always, even if build failed)
-copy pyproject-main-save.toml pyproject.toml >nul
-del pyproject-main-save.toml
+popd
+rmdir /s /q "%SRC%"
 
 if %BUILD_RC% neq 0 (
     echo.

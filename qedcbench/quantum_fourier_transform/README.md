@@ -99,6 +99,7 @@ Fourier transform and inverse quantum Fourier transform.
 
 - **Method 3** Initialize the inputs to a quantum superposition, perform an inverse QFT, and 
    determine how closely the measured output matches the expected measurements for the given input value. Note: this method has substantial problems and does not report a fidelity consistent with the other benchmarks.
+   The expected output is spread evenly over 2<sup>n-k</sup> bitstrings, where k is the number of qubits put in superposition, and the result is scored against all of them. With few shots, even a perfect machine does not return all of them, so its score drops at larger sizes: use 1,000 shots or more for this method.
    This method benchmarks the following circuit:
    
    <p align="center">

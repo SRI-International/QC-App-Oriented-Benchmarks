@@ -194,6 +194,23 @@ python bv_benchmark.py --exec_options '{"optimization_level": 0}'
 python bv_benchmark.py --api cudaq --exec_options '{"option": "fp64"}'
 ```
 
+### Custom Executors
+
+An executor is a function that runs a circuit in place of the normal Qiskit execution path. It lets the benchmarks run on a service that has its own client library rather than a Qiskit backend. Pass it in `exec_options` under the key `"executor"`:
+
+```python
+exec_options = {"executor": my_executor.run, "device": "cpu"}
+```
+
+The benchmark calls it once for each circuit, as `run(qc, backend_name, backend, shots=num_shots, **options)`, where `options` are the remaining entries of `exec_options` (here `device`). The circuit is passed as the benchmark built it, without transpiling. The function returns the counts, either as a dict or as an object with a `get_counts()` method. Execution time is measured around each call.
+
+Two executors are included in `qedclib/executors/`:
+
+- **BlueQubit** (`bluequbit_executor.py`): runs on BlueQubit's simulators. An example is in `benchmarks-qiskit.ipynb`, commented out.
+- **Ojanvu** (`ojanvu_executor.py`): runs on the Ojanvu Planck 2 system. It needs the `ojanvu` package and an Ojanvu API key in the environment variable `OJANVU_API_KEY`. Use `-b ojanvu` with `run_all.py`, for example `python -m qedcbench.run_all -b ojanvu --benchmarks bernstein_vazirani -min 3 -max 4 -c 1 -s 100`, or the notebook `benchmarks-qiskit-modularized-Ojanvu.ipynb`.
+
+To add your own, copy one of these files and change the call to your service.
+
 ### Running on Hardware
 
 By default, benchmarks run on local simulators. To run on real hardware:

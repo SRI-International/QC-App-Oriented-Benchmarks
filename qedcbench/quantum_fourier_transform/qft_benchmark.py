@@ -77,24 +77,25 @@ def get_circuits(
                 s_range = np.random.randint(0, 2**(input_size), num_circuits + 2)
                 s_range = list(set(s_range))[0:num_circuits]
         elif method == 3:
+            # for method 3 the input is the number of qubits put in superposition: 1 to input_size
             num_circuits = min(input_size, max_circuits)
             if input_size <= max_circuits:
-                s_range = list(range(num_circuits))
+                s_range = list(range(1, num_circuits + 1))
             else:
-                s_range = np.random.randint(0, 2**(input_size), num_circuits + 2)
-                s_range = list(set(s_range))[0:num_circuits]
+                s_range = np.random.choice(range(1, input_size + 1), num_circuits, replace=False)
         else:
             sys.exit("Invalid QFT method")
 
         print(f"************\nCreating [{num_circuits}] circuits with num_qubits = {num_qubits}")
         all_qcs[str(num_qubits)] = {}
 
-        # Select unique random secret integers as circuit inputs
-        if 2**(input_size) <= max_circuits:
-            s_range = list(range(num_circuits))
-        else:
-            s_range = np.random.randint(1, 2**(input_size), num_circuits + 2)
-            s_range = list(set(s_range))[0:max_circuits]
+        # Select unique random secret integers as circuit inputs (method 3 inputs are selected above)
+        if method != 3:
+            if 2**(input_size) <= max_circuits:
+                s_range = list(range(num_circuits))
+            else:
+                s_range = np.random.randint(1, 2**(input_size), num_circuits + 2)
+                s_range = list(set(s_range))[0:max_circuits]
 
         # Create each circuit with a different input value and store in the dict
         for s_int in s_range:
@@ -131,19 +132,20 @@ def analyze_and_print_result(qc, result, num_qubits, num_shots, s_int=None, meth
         key = format(secret_int, f"0{num_qubits}b")
         correct_dist = {key: 1.0}
     elif method == 3:
-        correct_dist = expected_dist(num_qubits, secret_int, counts)
+        correct_dist = expected_dist(num_qubits, secret_int)
 
     fidelity = metrics.polarization_fidelity(counts, correct_dist)
     if verbose: print(f"... fidelity: {fidelity}")
     return counts, fidelity
 
-def expected_dist(num_qubits, secret_int, counts):
-    """Compute the expected measurement distribution for method 3 (partial superposition)."""
+def expected_dist(num_qubits, secret_int):
+    """Compute the expected measurement distribution for method 3 (partial superposition):
+    every bitstring whose last secret_int bits are 0, all equally likely. All of them are listed,
+    not only the ones measured, so that a result missing some of them scores lower."""
     dist = {}
     s = num_qubits - secret_int
-    for key in counts.keys():
-        if key[(num_qubits-secret_int):] == ''.zfill(secret_int):
-            dist[key] = 1/(2**s)
+    for j in range(2**s):
+        dist[format(j << secret_int, f"0{num_qubits}b")] = 1/(2**s)
     return dist
 
 def str_to_ivec(input_size: int, s_int: int):
