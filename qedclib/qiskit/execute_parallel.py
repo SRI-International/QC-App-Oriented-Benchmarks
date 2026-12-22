@@ -493,11 +493,15 @@ def _run_qiskit_parallel_experiment(circuits, num_shots):
     # For noisy simulator: wrap in AerSimulator with noise model so
     # ParallelExperiment's internal SamplerV2 picks up the noise.
     # For real hardware: use backend directly.
-    if backend_name.endswith("qasm_simulator") and ex.noise is not None:
-        from qiskit_aer import AerSimulator
-        run_backend = AerSimulator(noise_model=ex.noise)
-    else:
-        run_backend = backend
+    run_backend = backend
+    if backend_name.endswith("qasm_simulator"):
+        # noise_model in exec_options overrides the module-level noise, as in execute_circuits()
+        this_noise = (ex.backend_exec_options or {}).get("noise_model", ex.noise)
+        if this_noise == "default":
+            this_noise = ex.default_noise_model()
+        if this_noise is not None:
+            from qiskit_aer import AerSimulator
+            run_backend = AerSimulator(noise_model=this_noise)
 
     # Determine total qubit budget
     if hasattr(run_backend, 'num_qubits'):

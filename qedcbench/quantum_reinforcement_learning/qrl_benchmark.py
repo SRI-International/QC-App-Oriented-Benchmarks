@@ -2,17 +2,23 @@
 Quantum Reinforcement Learning Benchmark Program
 (C) Quantum Economic Development Consortium (QED-C) 2025.
 '''
-import os, sys, copy
+import sys, copy
 import time, random
 import numpy as np
+
+# Add benchmark home dir to path, so the benchmark can be run without pip installing.
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.resolve()))
+
+import qedclib
+from qedclib import metrics
 
 ############### Configure API
 
 def initialize(api: str = "qiskit"):
     """
     Initialize the QED-C Benchmark environment for the specified API.
-    Sets up sys.path for API-specific and common modules, imports and initializes
-    required modules, and returns kernel functions.
+    Loads the API-specific execute and kernel modules and returns kernel functions.
 
     Args:
         api (str): Name of the quantum programming API to use (default: "qiskit").
@@ -25,35 +31,13 @@ def initialize(api: str = "qiskit"):
     if api == None: 
         api = "qiskit"  # Default to Qiskit if no API is specified
 
-    # Get the current directory of this file
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-
-    # Add the API-specific directory to sys.path
-    down_dir = os.path.abspath(os.path.join(current_dir, f"{api}"))
-    sys.path = [down_dir] + [p for p in sys.path if p != down_dir]
-
-    # Add the _common directory to sys.path
-    up_dir = os.path.abspath(os.path.join(current_dir, ".."))
-    common_dir = os.path.abspath(os.path.join(up_dir, "_common"))
-    sys.path = [common_dir] + [p for p in sys.path if p != common_dir]
-    
-    # Add the API directory inside _common to sys.path
-    api_dir = os.path.abspath(os.path.join(common_dir, f"{api}"))
-    sys.path = [api_dir] + [p for p in sys.path if p != api_dir]
-
-    # Import and initialize the MPI module for parallel execution
-    import qcb_mpi as mpi
-    globals()["mpi"] = mpi
-    mpi.init()
+    # Set up paths, initialize MPI, and load the execute and kernel modules for this API
+    qedclib.initialize(api, "quantum_reinforcement_learning", ["qrl_kernel"])
 
     # Import the execution module and make it globally accessible
     import execute as ex
     ex.verbose = verbose
     globals()["ex"] = ex
-
-    # Import the metrics module and make it globally accessible
-    import metrics as metrics
-    globals()["metrics"] = metrics
 
     # Import kernel functions for PQC generation, simulation, and drawing
     from qrl_kernel import generate_pqc_circuit, ideal_simulation, kernel_draw
@@ -558,9 +542,9 @@ def run_method2(
         backend_id = "qasm_simulator"
 
     try:
-        from qedclib.env_utils import Environment, ReplayBuffer
-        from qedclib.optimizers import Adam, SPSA
-        from qedclib.qrl_metrics import qrl_metrics
+        from quantum_reinforcement_learning._common.env_utils import Environment, ReplayBuffer
+        from quantum_reinforcement_learning._common.optimizers import Adam, SPSA
+        from quantum_reinforcement_learning._common.qrl_metrics import qrl_metrics
     except Exception as e:
         print(f"{benchmark_name} ({method}) Benchmark cannot run due to \t {e!r}.")
         return
@@ -713,7 +697,8 @@ def run(**kwargs):
     get_circuits(), run_circuits(), plot_results_fn(), or run_method2()."""
 
     # If max_batch_size set, use batched create-execute loop to limit memory
-    if kwargs.get('max_batch_size') is not None:
+    # (method 1 only: method 2 runs one circuit at a time in run_method2)
+    if kwargs.get('method', 1) == 1 and kwargs.get('max_batch_size') is not None:
         from qedclib.batched import batched_run
         return batched_run(get_circuits, run_circuits, plot_results_fn, **kwargs)
 

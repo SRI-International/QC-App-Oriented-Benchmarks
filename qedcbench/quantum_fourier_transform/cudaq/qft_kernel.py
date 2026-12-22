@@ -3,9 +3,10 @@ Quantum Fourier Transform Benchmark Program - CUDA Quantum Kernel
 (C) Quantum Economic Development Consortium (QED-C) 2024.
 '''
 
-# DEVNOTE: Method 2 of this benchmark does not work correctly due to limitations in the ability
+# DEVNOTE: The use_midcircuit_measurement option does not work here due to limitations in the ability
 # for the Python version of cudaq to collect and return an array of measured values (Issue #????).
-# Only the final measurements are returned, meaning the fidelity is not determined correctly.
+# Only the final measurements are returned. The option is ignored: the static inverse QFT is used.
+import math
 import cudaq
 
 from typing import List
@@ -128,7 +129,30 @@ def qft_kernel(num_qubits: int, secret_int: int, init_phases: List[float], metho
 		
 	# method 2 is just the IQFT
 	elif method == 2:
+
+		# prepare the state that a QFT of secret_int would give (init_phases has one phase per qubit)
+		for i_q in range(0, num_qubits):
+			h(qubits[i_q])
+
+		for i_q in range(0, num_qubits):
+			rz(init_phases[i_q], qubits[num_qubits - i_q - 1])
+
+		iqft(qubits)
 	
+		# Measure to gather sampling statistics
+		mz(qubits)
+
+	# method 3 is the IQFT of a superposition; secret_int is the number of qubits put in superposition
+	elif method == 3:
+
+		for i_q in range(0, secret_int):
+			h(qubits[num_qubits - i_q - 1])
+
+		for i_q in range(secret_int, num_qubits):
+			x(qubits[num_qubits - i_q - 1])
+
+		iqft(qubits)
+
 		# Measure to gather sampling statistics
 		mz(qubits)
 		
@@ -145,6 +169,9 @@ def barrier(qubits: cudaq.qview, num_qubits: int):
 			
 def QuantumFourierTransform (num_qubits: int, secret_int: int, init_phase: List[float], method: int = 1, use_midcircuit_measurement: bool = False):
 
+	# method 2 takes a rotation angle for each qubit in place of the input bits
+	if method == 2:
+		init_phase = [(secret_int % (2 ** (i_q + 1))) * math.pi / (2 ** i_q) for i_q in range(num_qubits)]
 	
 	qc = [qft_kernel, [num_qubits, secret_int, init_phase, method, use_midcircuit_measurement]]
 

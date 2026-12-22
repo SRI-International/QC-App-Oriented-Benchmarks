@@ -599,26 +599,12 @@ def analyze_and_print_result (qc, result, num_qubits, num_shots, s_int=None):
         print(f'... ratio of counts with ancilla measured |1> : {round(rate, 4)}')
     
     # compute true distribution from secret int
-    off_diag_index = 0
-    b = 0
-    
-    # remove instance index from s_int
-    s_int = s_int - 1000 * int(s_int/1000)
-    
-    # get off_diag_index and b
-    s_int_o = int(s_int)
-    s_int_b = int(s_int)   
-    
-    while (s_int_o % 2) == 0:
-        s_int_o = int(s_int_o/2)
-        off_diag_index += 1
-        
-    while (s_int_b % 3) == 0:
-        s_int_b = int(s_int_b/3)
-        b += 1
+    # get off_diag_index and b from their 24-bit fields (packed in get_circuits)
+    b = s_int & 0xFFFFFF
+    off_diag_index = (s_int >> 24) & 0xFFFFFF
     
     if verbose:
-        print(f"... rem(s_int) = {s_int}, b = {b}, odi = {off_diag_index}")
+        print(f"... s_int = {s_int}, b = {b}, odi = {off_diag_index}")
         
     # temporarily fix diag and off-diag matrix elements
     diag_el = 0.5
@@ -744,8 +730,9 @@ def get_circuits(
                 b = np.random.choice(range(1, N))
                 off_diag_index = np.random.choice(range(1, N))
 
-                # encode instance index, b, and off_diag_index into secret_int
-                s_int = 1000 * (i+1) + (2**off_diag_index) * (3**b)
+                # encode instance index, off_diag_index, and b into secret_int, 24 bits each for
+                # the last two, so that they can be recovered exactly at any number of input qubits
+                s_int = ((i+1) << 48) | (int(off_diag_index) << 24) | int(b)
                 circuit_id = s_int
 
                 if verbose:
